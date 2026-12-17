@@ -50,6 +50,13 @@ public struct SaveFile: Codable, Sendable {
             ?? MinesGame(difficulty: difficulty, noGuess: true)
     }
 
+    /// The difficulty of a Mines game that was left half played, if there
+    /// is one: the current game first, then any put aside.
+    public var unfinishedMines: MinesDifficulty? {
+        if let mines, mines.status == .playing { return minesDifficulty }
+        return MinesDifficulty.allCases.first { parkedMines[$0.rawValue]?.status == .playing }
+    }
+
     /// Stops the clock on every timed game, for when the player leaves the app.
     public mutating func pauseClocks(at now: Date = Date()) {
         mines?.pause(at: now)

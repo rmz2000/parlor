@@ -64,14 +64,29 @@ final class AppModel {
     }
 
     /// The quiet line under a game in the launcher.
-    func launcherLine(for game: GameKind, now: Date = Date()) -> String? {
+    func launcherLine(for game: GameKind) -> LauncherLine {
         switch game {
-        case .mines: LauncherLine.mines(stats: file.stats, difficulty: file.minesDifficulty,
-                                        daily: file.dailyMines, now: now)
-        case .blackjack: LauncherLine.blackjack(stats: file.stats, game: file.blackjack)
-        case .poker: LauncherLine.poker(stats: file.stats, table: file.poker)
-        case .solitaire: LauncherLine.solitaire(stats: file.stats)
-        case .pinball: LauncherLine.pinball(stats: file.stats)
+        case .mines: .mines(file)
+        case .blackjack: .blackjack(file)
+        case .poker: .poker(file)
+        case .solitaire: .solitaire(file)
+        case .pinball: .pinball(file)
         }
+    }
+
+    /// The games in the order the launcher shows them: anything left
+    /// unfinished first, then the rest in their usual order.
+    var launcherOrder: [GameKind] {
+        let all = GameKind.allCases
+        return all.filter { launcherLine(for: $0).isContinue } + all.filter { !launcherLine(for: $0).isContinue }
+    }
+
+    /// Gets a game ready to be opened from the launcher. If the only
+    /// unfinished Mines game is on another difficulty, that's the one that opens.
+    func prepareToOpen(_ game: GameKind) {
+        guard game == .mines, file.mines?.status != .playing,
+              let difficulty = file.unfinishedMines else { return }
+        file.switchMines(to: difficulty)
+        save()
     }
 }

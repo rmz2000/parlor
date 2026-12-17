@@ -319,8 +319,10 @@ struct SolitaireStatsTests {
         stats.recordSolitaire(game)
         stats.recordSolitaire(game)
         #expect(stats.solitaire == .init(played: 1, won: 1, bestTime: 60, fewestMoves: 4))
-        #expect(LauncherLine.solitaire(stats: stats) == "Best 1:00")
-        #expect(LauncherLine.solitaire(stats: StatsBook()) == nil)
+        var file = SaveFile()
+        file.stats = stats
+        #expect(LauncherLine.solitaire(file).text == "5–10 min · Best 1:00")
+        #expect(LauncherLine.solitaire(SaveFile()).text == "5–10 min")
     }
 
     @Test("A game in progress is saved and restored")

@@ -23,8 +23,8 @@ struct LauncherView: View {
                         Spacer(minLength: Space.unit * 2)
                         today(now: context.date)
                             .padding(.bottom, Space.unit * 2)
-                        ForEach(GameKind.allCases) { game in
-                            row(for: game, now: context.date)
+                        ForEach(model.launcherOrder) { game in
+                            row(for: game)
                         }
                         footer
                             .padding(.top, Space.section / 2)
@@ -92,8 +92,9 @@ struct LauncherView: View {
         }
     }
 
-    private func row(for game: GameKind, now: Date) -> some View {
-        Button {
+    private func row(for game: GameKind) -> some View {
+        let line = model.launcherLine(for: game)
+        return Button {
             Haptics.shared.light()
             Sounds.shared.play(.tap)
             onOpen(game)
@@ -104,10 +105,11 @@ struct LauncherView: View {
                     .tracking(-0.9)
                     .foregroundStyle(game.isPlayable ? Ink.primary : Ink.tertiary)
                     .matchedGeometryEffect(id: game.id, in: names, isSource: true)
-                Text(game.isPlayable ? (model.launcherLine(for: game, now: now) ?? " ") : "Soon")
+                Text(line.text)
                     .font(Typeface.number(13))
-                    .foregroundStyle(game.isPlayable ? Ink.secondary : Ink.tertiary)
+                    .foregroundStyle(Ink.secondary)
                     .contentTransition(.numericText())
+                    .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 10)
@@ -116,7 +118,7 @@ struct LauncherView: View {
         .buttonStyle(RowPressStyle())
         .disabled(!game.isPlayable)
         .accessibilityLabel(game.name)
-        .accessibilityValue(game.isPlayable ? (model.launcherLine(for: game, now: now) ?? "") : "Coming soon")
+        .accessibilityValue(line.text)
     }
 
     private var footer: some View {

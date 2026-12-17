@@ -40,68 +40,82 @@ public enum ParlorFormat {
 }
 
 /// The one quiet line under each game name in the launcher.
-public enum LauncherLine {
+///
+/// Every game follows the same rule. A game left unfinished says so, with
+/// how far it got: "Continue · Hand 8". Otherwise the line says roughly how
+/// long the game takes, followed by your best if you have one worth
+/// mentioning: "1–3 min · Best 0:41". A zero is never a best.
+public struct LauncherLine: Equatable, Sendable {
+    public let text: String
+    /// There's a game to pick up where it was left.
+    public let isContinue: Bool
 
-    /// Like "Daily ready · Best 1:42" or "Daily 2:05 · 4-day streak".
-    public static func mines(
-        stats: StatsBook,
-        difficulty: MinesDifficulty,
-        daily: MinesGame? = nil,
-        now: Date = Date(),
-        calendar: Calendar = MinesGame.dailyCalendar
-    ) -> String {
-        var parts: [String] = []
-
-        let todayID = MinesGame.dailyID(for: now, calendar: calendar)
-        switch stats.daily.results[todayID] {
-        case nil:
-            let underWay = daily?.dailyID == todayID && daily?.status == .playing
-            parts.append(underWay ? "Daily in progress" : "Daily ready")
-        case let result? where result.won: parts.append("Daily \(ParlorFormat.duration(result.time ?? 0))")
-        case _?: parts.append("Daily missed")
-        }
-
-        let streak = stats.daily.streak(today: now, calendar: calendar)
-        if streak >= 2 {
-            parts.append("\(streak)-day streak")
-        } else if let best = stats.mines(difficulty).bestTime {
-            parts.append("Best \(ParlorFormat.duration(best))")
-        }
-        return parts.joined(separator: " · ")
+    static func continuing(_ progress: String) -> LauncherLine {
+        LauncherLine(text: "Continue · \(progress)", isContinue: true)
     }
 
-    /// "Best 184,200", or nil before the first game.
-    public static func pinball(stats: StatsBook, locale: Locale = .current) -> String? {
-        stats.pinball.games == 0 ? nil : "Best \(ParlorFormat.chips(stats.pinball.bestScore, locale: locale))"
+    static func idle(_ playtime: String, best: String?) -> LauncherLine {
+        LauncherLine(text: [playtime, best].compactMap { $0 }.joined(separator: " · "), isContinue: false)
     }
 
-    /// "Best 3:12" for Draw 1, or "Best 6:40 · Draw 3" if that's all you've
-    /// won so far. Nil before the first win.
-    public static func solitaire(stats: StatsBook) -> String? {
-        if let best = stats.solitaire(.one).bestTime {
-            return "Best \(ParlorFormat.duration(best))"
-        }
-        return stats.solitaire(.three).bestTime.map { "Best \(ParlorFormat.duration($0)) · Draw 3" }
+    /// Rough session lengths. Estimates, not promises.
+    public enum Playtime {
+        public static let mines = "1–3 min"
+        public static let pinball = "1 min"
+        public static let blackjack = "3–5 min"
+        public static let solitaire = "5–10 min"
+        public static let poker = "10–15 min"
     }
 
-    /// "Hand 7 · 1,240" during a run, "Best shoe 1,840" between runs, or
-    /// nil before the first run.
-    public static func blackjack(stats: StatsBook, game: BlackjackGame?, locale: Locale = .current) -> String? {
-        if let game, game.ending == nil, game.handsPlayed > 0 {
-            return "Hand \(game.handsPlayed) · \(ParlorFormat.chips(game.chipsIncludingBets, locale: locale))"
-        }
-        return stats.blackjack.bestShoe.map { "Best shoe \(ParlorFormat.chips($0, locale: locale))" }
+    private static func best(time: TimeInterval?) -> String? {
+        guard let time, time >= 1 else { return nil }
+        return "Best \(ParlorFormat.duration(time))"
     }
 
-    /// "Hand 12 · 3 left" during a tournament, "Won 2 of 9" or "Best 2nd"
-    /// between them, or nil before the first.
-    public static func poker(stats: StatsBook, table: PokerTable?) -> String? {
-        if let table, table.phase != .finished, table.handNumber > 0 {
-            return "Hand \(table.handNumber) · \(table.playersLeft) left"
+    /// The daily board isn't counted here: it has its own place, in Today.
+    public static func mines(_ file: SaveFile) -> LauncherLine {
+        if let difficulty = file.unfinishedMines {
+            return continuing(difficulty.rawValue.capitalized)
         }
-        let record = stats.poker
-        guard record.tournaments > 0 else { return nil }
-        if record.firstPlaces > 0 { return "Won \(record.firstPlaces) of \(record.tournaments)" }
-        return record.bestPlace.map { "Best \(ParlorFormat.place($0))" }
+        return idle(Playtime.mines, best: best(time: file.stats.mines(file.minesDifficulty).bestTime))
+    }
+
+    public static func pinball(_ file: SaveFile, locale: Locale = .current) -> LauncherLine {
+        if let game = file.pinball {
+            return continuing("Ball \(game.ball)")
+        }
+        let score = file.stats.pinball.bestScore
+        return idle(Playtime.pinball, best: score > 0 ? "Best \(ParlorFormat.chips(score, locale: locale))" : nil)
+    }
+
+    public static func solitaire(_ file: SaveFile) -> LauncherLine {
+        if let game = file.solitaire, game.status == .playing, game.moves > 0 {
+            return continuing(game.moves == 1 ? "1 move" : "\(game.moves) moves")
+        }
+        let time = file.stats.solitaire(.one).bestTime ?? file.stats.solitaire(.three).bestTime
+        return idle(Playtime.solitaire, best: best(time: time))
+    }
+
+    public static func blackjack(_ file: SaveFile, locale: Locale = .current) -> LauncherLine {
+        if let game = file.blackjack, game.ending == nil, game.handsPlayed > 0 || game.phase != .betting {
+            return continuing("Hand \(max(game.handsPlayed, 1))")
+        }
+        let shoe = file.stats.blackjack.bestShoe ?? 0
+        return idle(Playtime.blackjack, best: shoe > 0 ? "Best \(ParlorFormat.chips(shoe, locale: locale))" : nil)
+    }
+
+    public static func poker(_ file: SaveFile) -> LauncherLine {
+        if let table = file.poker, table.phase != .finished, table.handNumber > 0 {
+            return continuing("Hand \(table.handNumber)")
+        }
+        let record = file.stats.poker
+        var best: String?
+        if record.firstPlaces > 0 {
+            best = "Won \(record.firstPlaces) of \(record.tournaments)"
+        } else if let place = record.bestPlace, place < PokerTable.Config.standard.players {
+            // Finishing last isn't a best.
+            best = "Best \(ParlorFormat.place(place))"
+        }
+        return idle(Playtime.poker, best: best)
     }
 }

@@ -290,41 +290,13 @@ struct SolitaireModeStatsTests {
         #expect(stats.solitaire(.three).bestTime == nil)
     }
 
-    @Test("The home screen names Draw 3 when that's the only best")
+    @Test("The home screen shows a Draw 3 best when that's the only one")
     func launcherLine() throws {
         var stats = StatsBook()
         stats.recordSolitaire(try won(.three, seconds: 300))
-        #expect(LauncherLine.solitaire(stats: stats) == "Best 5:00 · Draw 3")
+        var file = SaveFile()
+        file.stats = stats
+        #expect(LauncherLine.solitaire(file).text == "5–10 min · Best 5:00")
     }
 }
 
-@Suite("Home screen: today's daily")
-struct DailyLineTests {
-
-    private var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        return calendar
-    }
-
-    private func line(_ daily: MinesGame?) -> String {
-        LauncherLine.mines(stats: StatsBook(), difficulty: .easy, daily: daily, now: t0, calendar: calendar)
-    }
-
-    @Test("Ready until you open a cell, then in progress")
-    func states() {
-        var daily = MinesGame.daily(for: t0, calendar: calendar)
-        #expect(line(nil) == "Daily ready")
-        #expect(line(daily) == "Daily ready")
-        daily.open(daily.startHint!, at: t0)
-        #expect(daily.status == .playing)
-        #expect(line(daily) == "Daily in progress")
-    }
-
-    @Test("Yesterday's unfinished board doesn't count as today's")
-    func yesterday() {
-        var daily = MinesGame.daily(for: t0.addingTimeInterval(-86_400), calendar: calendar)
-        daily.open(daily.startHint!, at: t0)
-        #expect(line(daily) == "Daily ready")
-    }
-}

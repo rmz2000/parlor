@@ -42,6 +42,7 @@ struct RootView: View {
             case nil:
                 LauncherView(names: names) { game in
                     if game == .mines { minesShowingDaily = false }
+                    model.prepareToOpen(game)
                     withAnimation(Motion.interface) { open = game }
                 } onOpenToday: {
                     minesShowingDaily = true

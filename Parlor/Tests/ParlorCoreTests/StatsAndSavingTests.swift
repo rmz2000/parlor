@@ -196,7 +196,7 @@ struct CardStatsTests {
         #expect(stats.blackjack.shoes == 2)
         #expect(stats.blackjack.bestShoe == 25)
         #expect(stats.blackjack.averageShoe == 12)
-        #expect(LauncherLine.blackjack(stats: stats, game: nil, locale: english) == "Best shoe 25")
+        #expect(LauncherLine.blackjack(file(stats), locale: english).text == "3–5 min · Best 25")
     }
 
     @Test("Rounds still in play aren't recorded")
@@ -250,14 +250,14 @@ struct CardStatsTests {
     @Test("Finished tournaments record places, wins and the average, once each")
     func pokerTournaments() throws {
         var stats = StatsBook()
-        #expect(LauncherLine.poker(stats: stats, table: nil) == nil)
+        #expect(LauncherLine.poker(file(stats)).text == "10–15 min")
 
         let lost = try wonPokerHand(playerHolds: "Kc Kd", opponentHolds: "Ac Ad")
         #expect(lost.result?.place == 2)
         stats.recordPokerTournament(lost)
         stats.recordPokerTournament(lost)
         #expect(stats.poker.tournaments == 1)
-        #expect(LauncherLine.poker(stats: stats, table: nil) == "Best 2nd")
+        #expect(LauncherLine.poker(file(stats)).text == "10–15 min · Best 2nd")
 
         let won = try wonPokerHand()
         stats.recordPokerTournament(won)
@@ -265,7 +265,7 @@ struct CardStatsTests {
         #expect(stats.poker.firstPlaces == 1)
         #expect(stats.poker.bestPlace == 1)
         #expect(stats.poker.averagePlace == 1.5)
-        #expect(LauncherLine.poker(stats: stats, table: nil) == "Won 1 of 2")
+        #expect(LauncherLine.poker(file(stats)).text == "10–15 min · Won 1 of 2")
     }
 }
 
@@ -279,49 +279,15 @@ struct LauncherLineTests {
         #expect(ParlorFormat.duration(seconds) == text)
     }
 
-    @Test("Mines: daily status, then a streak or the best time")
-    func minesLine() {
-        var stats = StatsBook()
-        let today = day("2026-12-16")
-        #expect(LauncherLine.mines(stats: stats, difficulty: .easy, now: today, calendar: utc) == "Daily ready")
 
-        stats.recordMines(minesGame(seed: 1, win: true, seconds: 102))
-        #expect(LauncherLine.mines(stats: stats, difficulty: .easy, now: today, calendar: utc)
-                == "Daily ready · Best 1:42")
 
-        stats.recordMines(daily("2026-12-16", win: true, seconds: 125))
-        #expect(LauncherLine.mines(stats: stats, difficulty: .easy, now: today, calendar: utc)
-                == "Daily 2:05 · Best 1:42")
-
-        stats.recordMines(daily("2026-12-14", win: true))
-        stats.recordMines(daily("2026-12-15", win: true))
-        #expect(LauncherLine.mines(stats: stats, difficulty: .easy, now: today, calendar: utc)
-                == "Daily 2:05 · 3-day streak")
-    }
-
-    @Test("Mines: a lost daily reads as missed")
-    func minesMissed() {
-        var stats = StatsBook()
-        stats.recordMines(daily("2026-12-16", win: false))
-        #expect(LauncherLine.mines(stats: stats, difficulty: .easy, now: day("2026-12-16"), calendar: utc)
-                == "Daily missed")
-    }
-
-    @Test("Blackjack: the run in progress, or the best shoe")
-    func blackjackLine() throws {
-        var game = BlackjackGame(seed: 1)
-        #expect(LauncherLine.blackjack(stats: StatsBook(), game: game, locale: english) == nil)
-        repeat { try game.deal(bet: 10) } while game.phase != .playerTurn
-        #expect(LauncherLine.blackjack(stats: StatsBook(), game: game, locale: english)
-                == "Hand \(game.handsPlayed) · \(ParlorFormat.chips(game.chipsIncludingBets, locale: english))")
-    }
 
     @Test("Poker: the tournament in progress")
     func pokerLine() throws {
         var table = PokerTable(seed: 3)
-        #expect(LauncherLine.poker(stats: StatsBook(), table: table) == nil)
+        #expect(LauncherLine.poker(file(table: table)).text == "10–15 min")
         try table.startHand()
-        #expect(LauncherLine.poker(stats: StatsBook(), table: table) == "Hand 1 · 5 left")
+        #expect(LauncherLine.poker(file(table: table)).text == "Continue · Hand 1")
     }
 
     @Test("Places and signed chips read naturally")
@@ -499,13 +465,13 @@ struct PinballStatsTests {
     @Test("Pinball keeps the best score, counts each game once, and shows it in the launcher")
     func pinball() {
         var stats = StatsBook()
-        #expect(LauncherLine.pinball(stats: stats) == nil)
+        #expect(LauncherLine.pinball(file(stats)).text == "1 min")
         stats.recordPinball(score: 12_400, gameID: "a")
         stats.recordPinball(score: 12_400, gameID: "a")
         stats.recordPinball(score: 184_200, gameID: "b")
         stats.recordPinball(score: 900, gameID: "c")
         #expect(stats.pinball == .init(games: 3, bestScore: 184_200))
-        #expect(LauncherLine.pinball(stats: stats, locale: Locale(identifier: "en_US")) == "Best 184,200")
+        #expect(LauncherLine.pinball(file(stats), locale: Locale(identifier: "en_US")).text == "1 min · Best 184,200")
     }
 
     @Test("Stats saved before a game existed still load, with nothing lost")
@@ -564,4 +530,12 @@ struct PinballStatsTests {
         #expect(loaded.pinball == nil)
         #expect(loaded.droppedSlots == ["pinball"])
     }
+}
+
+/// A save holding just what a launcher line reads.
+private func file(_ stats: StatsBook = StatsBook(), table: PokerTable? = nil) -> SaveFile {
+    var file = SaveFile()
+    file.stats = stats
+    file.poker = table
+    return file
 }
