@@ -72,9 +72,13 @@ public enum LauncherLine {
         stats.pinball.games == 0 ? nil : "Best \(ParlorFormat.chips(stats.pinball.bestScore, locale: locale))"
     }
 
-    /// "Best 3:12", or nil before the first win.
+    /// "Best 3:12" for Draw 1, or "Best 6:40 · Draw 3" if that's all you've
+    /// won so far. Nil before the first win.
     public static func solitaire(stats: StatsBook) -> String? {
-        stats.solitaire.bestTime.map { "Best \(ParlorFormat.duration($0))" }
+        if let best = stats.solitaire(.one).bestTime {
+            return "Best \(ParlorFormat.duration(best))"
+        }
+        return stats.solitaire(.three).bestTime.map { "Best \(ParlorFormat.duration($0)) · Draw 3" }
     }
 
     /// "Hand 7 · 1,240" during a run, "Best shoe 1,840" between runs, or

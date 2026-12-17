@@ -294,7 +294,7 @@ struct SolitaireView: View {
     // MARK: The result
 
     private func result(_ game: SolitaireGame) -> some View {
-        let stats = model.file.stats.solitaire
+        let stats = model.file.stats.solitaire(game.drawMode)
         let time = game.elapsed(at: game.finishedAt ?? Date())
         let comparison = best ?? .first
         var rows: [RunSummary.Row] = [
@@ -337,7 +337,7 @@ struct SolitaireView: View {
             // In case the app closed between the win and saving it.
             // Recording the same game twice counts it once.
             model.file.stats.recordSolitaire(game)
-            let stats = model.file.stats.solitaire
+            let stats = model.file.stats.solitaire(game.drawMode)
             best = .time(game.elapsed(at: game.finishedAt ?? Date()), previousBest: stats.bestTime)
             fewestMoves = false
             showingSummary = true
@@ -429,7 +429,7 @@ struct SolitaireView: View {
         flash = true
         withAnimation(.easeOut(duration: reduceMotion ? 0.4 : 0.24)) { flash = false }
         guard let game else { return }
-        let before = model.file.stats.solitaire
+        let before = model.file.stats.solitaire(game.drawMode)
         best = .time(game.elapsed(at: game.finishedAt ?? Date()), previousBest: before.bestTime)
         fewestMoves = before.fewestMoves.map { game.moves < $0 } ?? false
         model.file.stats.recordSolitaire(game)

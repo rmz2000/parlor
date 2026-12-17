@@ -130,7 +130,10 @@ public struct StatsBook: Codable, Sendable, Equatable {
     public private(set) var daily = DailyRecord()
     public private(set) var blackjack = BlackjackRecord()
     public private(set) var poker = PokerRecord()
+    /// Draw 1's records. Saved as "solitaire": records from before the two
+    /// modes were kept apart count as Draw 1.
     public private(set) var solitaire = SolitaireRecord()
+    public private(set) var solitaireDrawThree = SolitaireRecord()
     public private(set) var pinball = PinballRecord()
 
     // The last thing recorded for each game, to ignore repeats.
@@ -147,7 +150,7 @@ public struct StatsBook: Codable, Sendable, Equatable {
     // MARK: Coding
 
     enum CodingKeys: String, CodingKey {
-        case minesByDifficulty, daily, blackjack, poker, solitaire, pinball
+        case minesByDifficulty, daily, blackjack, poker, solitaire, solitaireDrawThree, pinball
         case lastMinesKey, lastBlackjackKey, lastPokerKey, lastSolitaireKey, lastPinballKey
         case lastBlackjackRunKey, lastPokerTournamentKey
     }
@@ -162,6 +165,7 @@ public struct StatsBook: Codable, Sendable, Equatable {
         blackjack = try c.decodeIfPresent(BlackjackRecord.self, forKey: .blackjack) ?? BlackjackRecord()
         poker = try c.decodeIfPresent(PokerRecord.self, forKey: .poker) ?? PokerRecord()
         solitaire = try c.decodeIfPresent(SolitaireRecord.self, forKey: .solitaire) ?? SolitaireRecord()
+        solitaireDrawThree = try c.decodeIfPresent(SolitaireRecord.self, forKey: .solitaireDrawThree) ?? SolitaireRecord()
         pinball = try c.decodeIfPresent(PinballRecord.self, forKey: .pinball) ?? PinballRecord()
         lastMinesKey = try c.decodeIfPresent(String.self, forKey: .lastMinesKey)
         lastBlackjackKey = try c.decodeIfPresent(String.self, forKey: .lastBlackjackKey)
@@ -170,6 +174,12 @@ public struct StatsBook: Codable, Sendable, Equatable {
         lastPinballKey = try c.decodeIfPresent(String.self, forKey: .lastPinballKey)
         lastBlackjackRunKey = try c.decodeIfPresent(String.self, forKey: .lastBlackjackRunKey)
         lastPokerTournamentKey = try c.decodeIfPresent(String.self, forKey: .lastPokerTournamentKey)
+    }
+
+    /// The records for one way of playing Solitaire. Draw 3 is much harder,
+    /// so it has its own bests.
+    public func solitaire(_ mode: SolitaireGame.DrawMode) -> SolitaireRecord {
+        mode == .three ? solitaireDrawThree : solitaire
     }
 
     public func mines(_ difficulty: MinesDifficulty) -> MinesRecord {
@@ -289,11 +299,17 @@ public struct StatsBook: Codable, Sendable, Equatable {
         guard key != lastSolitaireKey else { return }
         lastSolitaireKey = key
 
-        solitaire.played += 1
+        var record = solitaire(game.drawMode)
+        record.played += 1
         if game.status == .won, let finishedAt = game.finishedAt {
-            solitaire.won += 1
-            solitaire.bestTime = min(solitaire.bestTime ?? .infinity, game.elapsed(at: finishedAt))
-            solitaire.fewestMoves = min(solitaire.fewestMoves ?? .max, game.moves)
+            record.won += 1
+            record.bestTime = min(record.bestTime ?? .infinity, game.elapsed(at: finishedAt))
+            record.fewestMoves = min(record.fewestMoves ?? .max, game.moves)
+        }
+        if game.drawMode == .three {
+            solitaireDrawThree = record
+        } else {
+            solitaire = record
         }
     }
 

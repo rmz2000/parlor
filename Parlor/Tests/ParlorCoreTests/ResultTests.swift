@@ -244,3 +244,56 @@ struct MinesSwitchingTests {
         #expect(loaded.parkedMines["easy"]?.status == .playing)
     }
 }
+
+@Suite("Solitaire: Draw 1 and Draw 3 are kept apart")
+struct SolitaireModeStatsTests {
+
+    private func won(_ mode: SolitaireGame.DrawMode, seconds: TimeInterval) throws -> SolitaireGame {
+        // One king away from done, finished `seconds` after the first move.
+        var layout = SolitaireGame.Layout()
+        for suit in Suit.allCases {
+            let ranks = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
+            let letter = ["clubs": "c", "diamonds": "d", "hearts": "h", "spades": "s"]["\(suit)"]!
+            layout.foundations[suit.rawValue] = ranks.enumerated().map {
+                Card($1 + letter, id: suit.rawValue * 13 + $0)!
+            }
+        }
+        let last = layout.foundations[0].removeLast()
+        let queen = layout.foundations[0].removeLast()
+        layout.tableau[0] = [.init(card: last, isFaceUp: true), .init(card: queen, isFaceUp: true)]
+        var game = SolitaireGame(layout: layout, drawMode: mode)
+        // Two real games never start at the same instant.
+        let start = t0.addingTimeInterval(Double(mode.rawValue))
+        try game.move(from: .tableau(0), index: 1, to: .foundation(queen.suit), at: start)
+        try game.move(from: .tableau(0), index: 0, to: .foundation(last.suit),
+                      at: start.addingTimeInterval(seconds))
+        precondition(game.status == .won)
+        return game
+    }
+
+    @Test("Each mode keeps its own best time")
+    func separateBests() throws {
+        var stats = StatsBook()
+        stats.recordSolitaire(try won(.one, seconds: 60))
+        stats.recordSolitaire(try won(.three, seconds: 300))
+        #expect(stats.solitaire(.one).bestTime == 60)
+        #expect(stats.solitaire(.three).bestTime == 300)
+        #expect(stats.solitaire(.one).won == 1)
+        #expect(stats.solitaire(.three).won == 1)
+    }
+
+    @Test("Records from before the split count as Draw 1")
+    func olderStats() throws {
+        let json = #"{"solitaire":{"played":4,"won":2,"bestTime":36,"fewestMoves":198}}"#
+        let stats = try JSONDecoder().decode(StatsBook.self, from: Data(json.utf8))
+        #expect(stats.solitaire(.one).bestTime == 36)
+        #expect(stats.solitaire(.three).bestTime == nil)
+    }
+
+    @Test("The home screen names Draw 3 when that's the only best")
+    func launcherLine() throws {
+        var stats = StatsBook()
+        stats.recordSolitaire(try won(.three, seconds: 300))
+        #expect(LauncherLine.solitaire(stats: stats) == "Best 5:00 · Draw 3")
+    }
+}
