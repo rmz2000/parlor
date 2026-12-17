@@ -161,6 +161,7 @@ struct PinballView: View {
             withAnimation(Motion.handOff(reduceMotion: reduceMotion)) { showingSummary = true }
             if best.isBright {
                 Haptics.shared.win()
+                Sounds.shared.play(.win)
                 flash = true
                 withAnimation(.easeOut(duration: reduceMotion ? 0.4 : 0.24)) { flash = false }
             }
@@ -169,6 +170,7 @@ struct PinballView: View {
 
     private func again() {
         Haptics.shared.light()
+        Sounds.shared.play(.tap)
         scene?.newGame()
         scene?.isPaused = false
         best = .first

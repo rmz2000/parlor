@@ -256,6 +256,7 @@ struct SolitaireView: View {
             Spacer()
             Button("Winnable only") {
                 Haptics.shared.tick()
+                Sounds.shared.play(.tap)
                 winnableOnly.toggle()
             }
             .buttonStyle(WordButtonStyle(color: winnableOnly ? Ink.primary : Ink.tertiary,
@@ -362,8 +363,10 @@ struct SolitaireView: View {
                 celebrate()
             } else if events.contains(where: { if case .flipped = $0 { true } else { false } }) {
                 Haptics.shared.rigid()
+                Sounds.shared.play(.flip)
             } else {
                 Haptics.shared.light()
+                Sounds.shared.play(.card)
             }
         } catch {
             shake(card)
@@ -372,6 +375,7 @@ struct SolitaireView: View {
 
     private func shake(_ id: Int?) {
         Haptics.shared.rigid()
+        Sounds.shared.play(.nope)
         guard let id else { return }
         shakingID = id
         shakeOffset = 7
@@ -385,6 +389,7 @@ struct SolitaireView: View {
     private func hint() {
         guard let game else { return }
         Haptics.shared.tick()
+        Sounds.shared.play(.tap)
         switch game.hint() {
         case .draw?:
             withAnimation(Motion.interface) { hintedStock = true }
@@ -415,6 +420,7 @@ struct SolitaireView: View {
                                       to: .foundation(card.suit))) != nil else { break }
                 withAnimation(Motion.card) { model.file.solitaire = next }
                 Haptics.shared.tick()
+                Sounds.shared.play(.card, volume: 0.6)
                 try? await Task.sleep(for: .milliseconds(reduceMotion ? 20 : 70))
             }
             finishing = false
@@ -426,6 +432,7 @@ struct SolitaireView: View {
     /// has landed.
     private func celebrate() {
         Haptics.shared.win()
+        Sounds.shared.play(.win)
         flash = true
         withAnimation(.easeOut(duration: reduceMotion ? 0.4 : 0.24)) { flash = false }
         guard let game else { return }
@@ -446,6 +453,7 @@ struct SolitaireView: View {
 
     private func choose(drawThree three: Bool) {
         Haptics.shared.tick()
+        Sounds.shared.play(.tap)
         guard three != drawThree || game?.status == .won else { return }
         drawThree = three
         newDeal()
@@ -472,6 +480,7 @@ struct SolitaireView: View {
                 // Out of the result: the fresh deal fades in in its place.
                 model.file.solitaire = fresh
                 Haptics.shared.light()
+                Sounds.shared.play(.tap)
                 withAnimation(Motion.handOff(reduceMotion: reduceMotion)) { showingSummary = false }
             } else {
                 withAnimation(Motion.card) { model.file.solitaire = fresh }

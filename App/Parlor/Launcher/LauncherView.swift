@@ -8,6 +8,7 @@ struct LauncherView: View {
     let onOpen: (GameKind) -> Void
 
     @AppStorage("hapticsOn") private var hapticsOn = true
+    @AppStorage("soundOn") private var soundOn = true
 
     var body: some View {
         // Refreshes the lines every minute, for the daily board changing
@@ -29,6 +30,7 @@ struct LauncherView: View {
     private func row(for game: GameKind, now: Date) -> some View {
         Button {
             Haptics.shared.light()
+            Sounds.shared.play(.tap)
             onOpen(game)
         } label: {
             VStack(alignment: .leading, spacing: 4) {
@@ -53,10 +55,17 @@ struct LauncherView: View {
     }
 
     private var footer: some View {
-        HStack {
+        HStack(spacing: Space.unit * 3) {
+            Button(soundOn ? "Sound on" : "Sound off") {
+                soundOn.toggle()
+                Haptics.shared.tick()
+                Sounds.shared.play(.tap)
+            }
+            .buttonStyle(WordButtonStyle(color: Ink.tertiary, font: Typeface.caption()))
             Button(hapticsOn ? "Haptics on" : "Haptics off") {
                 hapticsOn.toggle()
                 Haptics.shared.tick()
+                Sounds.shared.play(.tap)
             }
             .buttonStyle(WordButtonStyle(color: Ink.tertiary, font: Typeface.caption()))
             Spacer()

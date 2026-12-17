@@ -251,6 +251,7 @@ final class PinballScene: SKScene {
         body.velocity = CGVector(dx: along.dx * Lower.pillSlide + nx * out,
                                  dy: along.dy * Lower.pillSlide + ny * out)
         Haptics.shared.light()
+        Sounds.shared.play(.bumper, volume: 0.6)
         if let pill = data["pill"] as? SKNode {
             pill.removeAllActions()
             pill.position = .zero
@@ -427,6 +428,7 @@ final class PinballScene: SKScene {
         ball.isHidden = false
         pulseIsland()
         Haptics.shared.tick()
+        Sounds.shared.play(.drop)
 
         // Constant acceleration on both axes, so there's no kink in the
         // motion at the moment physics takes over.
@@ -515,6 +517,7 @@ final class PinballScene: SKScene {
 
     private func ballLost() {
         Haptics.shared.loss()
+        Sounds.shared.play(.drain)
         if state.ball < state.balls {
             state.ball += 1
             scheduleBall(after: Entrance.nextDelay)
@@ -595,8 +598,10 @@ final class PinballScene: SKScene {
 
     private func updateFlippers() {
         let left = !leftTouches.isEmpty, right = !rightTouches.isEmpty
-        if left && !leftHeld { Haptics.shared.rigid() }
-        if right && !rightHeld { Haptics.shared.rigid() }
+        if (left && !leftHeld) || (right && !rightHeld) {
+            Haptics.shared.rigid()
+            Sounds.shared.play(.paddle)
+        }
         leftHeld = left
         rightHeld = right
     }
@@ -611,6 +616,7 @@ extension PinballScene: @preconcurrency SKPhysicsContactDelegate {
             // Bumpers only bounce the ball. The island is the only thing that scores.
             kick(from: node.position, speed: 560)
             Haptics.shared.light()
+            Sounds.shared.play(.bumper)
             if let disc = node.childNode(withName: "disc") {
                 disc.removeAllActions()
                 disc.setScale(1)
@@ -629,6 +635,7 @@ extension PinballScene: @preconcurrency SKPhysicsContactDelegate {
             award(fromBelow ? 1_000 : 100, at: CGPoint(x: islandCentre.x, y: islandCentre.y - 40))
             if fromBelow { state.islandShots += 1 }
             Haptics.shared.island()
+            Sounds.shared.play(.island)
             pulseIsland()
         default:
             break

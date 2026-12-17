@@ -255,6 +255,7 @@ struct PokerView: View {
                     if options.canRaise {
                         Button(options.canCheck ? "Bet" : "Raise") {
                             Haptics.shared.tick()
+                            Sounds.shared.play(.tap)
                             withAnimation(Motion.interface) { showingRaises.toggle() }
                         }
                         .buttonStyle(WordButtonStyle(color: showingRaises ? Ink.primary : Ink.secondary,
@@ -377,6 +378,7 @@ struct PokerView: View {
 
     private func newTournament() {
         Haptics.shared.light()
+        Sounds.shared.play(.tap)
         let table = PokerTable()
         model.file.poker = table
         model.save()
@@ -423,13 +425,20 @@ struct PokerView: View {
                 case .blindsRaised:
                     Haptics.shared.tick()
                     pause = 0.3
-                case .acted(let seat, _, _):
+                case .acted(let seat, let action, _):
                     pause = seat == 0 ? 0.15 : 0.5
                     if seat != 0 { Haptics.shared.tick() }
+                    switch action {
+                    case .fold: Sounds.shared.play(.card, volume: 0.5)
+                    case .check: Sounds.shared.play(.knock)
+                    case .call, .raise, .allIn: Sounds.shared.play(.chips)
+                    }
                 case .postedBlind:
+                    Sounds.shared.play(.chips, volume: 0.6)
                     pause = 0.15
                 case .dealtHoleCards:
                     Haptics.shared.light()
+                    Sounds.shared.play(.card)
                     pause = 0.35
                 case .dealtBoard(let street, let cards):
                     // Start the new street, then lay the cards down one at a time.
@@ -439,11 +448,13 @@ struct PokerView: View {
                     for card in cards {
                         withAnimation(Motion.card) { display?.board.append(card) }
                         Haptics.shared.light()
+                        Sounds.shared.play(.card)
                         try? await Task.sleep(for: .seconds(0.2 * pace))
                     }
                     try? await Task.sleep(for: .seconds(0.2 * pace))
                     continue
                 case .showedDown:
+                    Sounds.shared.play(.flip)
                     pause = 0.45
                 case .wonPot(let seat, _, _, _):
                     if seat == 0 { Haptics.shared.cascade(steps: 8) }
@@ -467,6 +478,7 @@ struct PokerView: View {
             if table.phase == .handOver {
                 if hand.net > 0 {
                     Haptics.shared.win()
+                    Sounds.shared.play(.win)
                     flash = true
                     withAnimation(.easeOut(duration: reduceMotion ? 0.4 : 0.24)) { flash = false }
                 } else if hand.net < 0 && hand.shownHand != nil {
@@ -495,6 +507,7 @@ struct PokerView: View {
         isNewBest = bestBefore.map { result.place < $0 } ?? (result.place == 1)
         if result.place == 1 {
             Haptics.shared.win()
+            Sounds.shared.play(.win)
             flash = true
             withAnimation(.easeOut(duration: reduceMotion ? 0.4 : 0.3)) { flash = false }
         } else {

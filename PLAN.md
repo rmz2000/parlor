@@ -295,6 +295,7 @@ The full spec is in **[DESIGN.md](DESIGN.md)**. The short version:
   - Solitaire keeps separate records for Draw 1 and Draw 3. Older records count as Draw 1.
   - The home screen says "Daily in progress" once today's board is started.
   - The Pinball island hitbox uses the measured size for iPhone 18 Pro (94.7 x 36.7 pt). Other models still use 125 x 37 until measured; see `DeviceCutout.measuredIslands`.
+- **Sound (17 Dec 2026):** 22 short sounds, synthesised by `tools/make_sounds.py` and played by `Design/Sounds.swift` beside the existing haptics. Ambient audio session (silent switch mutes it, music keeps playing), "Sound on/off" on the launcher. Losing a hand is silent. Run the script to change a sound; open `tools/listen.html` to hear them.
 - **Toolchain:** Xcode 27.3 is installed. `swift test` in `Parlor/` runs all 199 tests. The command line still points at the old tools, so run `sudo xcode-select -s /Applications/Xcode.app` once, or set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The old workaround script is removed.
 
 ## 11. Open decisions

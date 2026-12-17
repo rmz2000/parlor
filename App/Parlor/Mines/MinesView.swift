@@ -304,8 +304,10 @@ struct MinesView: View {
         switch result.outcome {
         case .continuing:
             Haptics.shared.cascade(steps: result.waves.count)
+            Sounds.shared.cascade(waves: result.waves.count)
         case .won:
             Haptics.shared.cascade(steps: result.waves.count)
+            Sounds.shared.cascade(waves: result.waves.count)
             let time = next.elapsed(at: next.finishedAt ?? Date())
             best = showingDaily ? nil : .time(time, previousBest: bestBefore)
             finish(next)
@@ -315,6 +317,7 @@ struct MinesView: View {
             showSummary(after: cascade, for: next)
         case .lost:
             Haptics.shared.loss()
+            Sounds.shared.play(.mine)
             best = nil
             finish(next)
             message = "Lost."
@@ -327,6 +330,7 @@ struct MinesView: View {
         var next = game
         guard next.toggleFlag(position) else { return }
         Haptics.shared.rigid()
+        Sounds.shared.play(.flag)
         revealDelays = [:]
         setGame(next)
     }
@@ -340,6 +344,7 @@ struct MinesView: View {
         Task {
             try? await Task.sleep(for: .seconds(delay))
             Haptics.shared.win()
+            Sounds.shared.play(.win)
             flash = true
             withAnimation(.easeOut(duration: reduceMotion ? 0.4 : 0.24)) { flash = false }
         }
@@ -384,6 +389,7 @@ struct MinesView: View {
         // A board still being generated belongs to the difficulty it was started on.
         guard !isGenerating else { return }
         Haptics.shared.tick()
+        Sounds.shared.play(.tap)
         withAnimation(Motion.interface) {
             showingDaily = false
             if difficulty != model.file.minesDifficulty {
@@ -403,6 +409,7 @@ struct MinesView: View {
     private func chooseDaily() {
         guard !isGenerating else { return }
         Haptics.shared.tick()
+        Sounds.shared.play(.tap)
         withAnimation(Motion.interface) {
             showingDaily = true
             revealDelays = [:]
@@ -426,6 +433,7 @@ struct MinesView: View {
         model.save()
         if showingSummary {
             Haptics.shared.light()
+            Sounds.shared.play(.tap)
             withAnimation(Motion.handOff(reduceMotion: reduceMotion)) { showingSummary = false }
         }
     }

@@ -257,6 +257,7 @@ struct BlackjackView: View {
                 let affordable = game.canAfford(amount)
                 Button(ParlorFormat.chips(amount)) {
                     Haptics.shared.tick()
+                    Sounds.shared.play(.chips)
                     bet = amount
                 }
                 .buttonStyle(WordButtonStyle(
@@ -334,6 +335,7 @@ struct BlackjackView: View {
 
     private func newRun() {
         Haptics.shared.light()
+        Sounds.shared.play(.tap)
         model.file.blackjack = BlackjackGame()
         model.save()
         isNewBest = false
@@ -376,15 +378,19 @@ struct BlackjackView: View {
                 case .dealt(let card, _, _):
                     withAnimation(Motion.card) { _ = shown.insert(card.id) }
                     Haptics.shared.light()
+                    Sounds.shared.play(.card)
                     try? await Task.sleep(for: step)
                 case .split:
                     Haptics.shared.rigid()
+                    Sounds.shared.play(.chips)
                     try? await Task.sleep(for: step)
                 case .doubled:
                     Haptics.shared.rigid()
+                    Sounds.shared.play(.chips)
                 case .revealedHoleCard:
                     withAnimation(Motion.card) { holeFaceUp = true }
                     Haptics.shared.rigid()
+                    Sounds.shared.play(.flip)
                     try? await Task.sleep(for: step * 1.5)
                 case .settled:
                     break
@@ -411,6 +417,7 @@ struct BlackjackView: View {
         }
         if net > 0 {
             Haptics.shared.win()
+            Sounds.shared.play(.win)
             flash = true
             withAnimation(.easeOut(duration: reduceMotion ? 0.4 : 0.24)) { flash = false }
         } else if net < 0 {

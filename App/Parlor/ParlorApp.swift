@@ -7,6 +7,7 @@ struct ParlorApp: App {
 
     init() {
         Typeface.registerFonts()
+        Sounds.shared.prepare()
     }
 
     var body: some Scene {
