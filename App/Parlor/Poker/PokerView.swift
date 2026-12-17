@@ -28,6 +28,8 @@ struct PokerView: View {
     @State private var showingSummary = false
     /// Set when this tournament beat your best finish.
     @State private var isNewBest = false
+    /// A short screen, like an iPhone SE: the table closes up to fit.
+    @State private var compact = false
 
     private static let boardCard = CardMetrics(width: 54)
     private static let seatCard = CardMetrics(width: 32)
@@ -35,24 +37,31 @@ struct PokerView: View {
     private var table: PokerTable? { model.file.poker }
 
     var body: some View {
+        GeometryReader { screen in
+            content
+                .onAppear { compact = screen.size.height < 700 }
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-                .padding(.top, Space.unit)
+                .padding(.top, compact ? 0 : Space.unit)
             if showingSummary, let table, let result = table.result {
                 summary(result)
                     .transition(.handOff)
             } else if let table, let display {
                 VStack(alignment: .leading, spacing: 0) {
                     tournamentLine(display: display)
-                        .padding(.top, Space.unit * 2)
+                        .padding(.top, compact ? Space.unit : Space.unit * 2)
                     opponents(table: table, display: display)
-                        .padding(.top, Space.section / 2)
-                    Spacer(minLength: Space.unit * 2)
+                        .padding(.top, compact ? Space.unit : Space.section / 2)
+                    Spacer(minLength: compact ? 4 : Space.unit * 2)
                     board(display: display)
-                    Spacer(minLength: Space.unit * 2)
+                    Spacer(minLength: compact ? 4 : Space.unit * 2)
                     you(table: table, display: display)
                     controls(table: table)
-                        .padding(.top, Space.unit * 3)
+                        .padding(.top, compact ? Space.unit : Space.unit * 3)
                 }
                 .transition(.handOff)
             } else {
@@ -192,7 +201,7 @@ struct PokerView: View {
                     .transition(.opacity)
             }
         }
-        .frame(height: 56, alignment: .top)
+        .frame(height: compact ? 38 : 56, alignment: .top)
         .animation(Motion.interface, value: display.wins)
     }
 
@@ -278,7 +287,7 @@ struct PokerView: View {
                     }
                 }
                 // Back makes room for the raise amounts at large text sizes.
-                if !(showingRaises && typeSize.isAccessibilitySize) {
+                if !(showingRaises && (typeSize.isAccessibilitySize || compact)) {
                     Button("Back", action: onBack)
                         .buttonStyle(WordButtonStyle(color: Ink.secondary))
                 }
@@ -306,7 +315,7 @@ struct PokerView: View {
         }
         // A steady height, so the table above doesn't shift as buttons
         // change. It grows only when large text needs more.
-        .frame(minHeight: 150, alignment: .bottom)
+        .frame(minHeight: compact ? 84 : 150, alignment: .bottom)
         .opacity(busy ? 0.4 : 1)
         .allowsHitTesting(!busy)
         .animation(Motion.interface, value: busy)
