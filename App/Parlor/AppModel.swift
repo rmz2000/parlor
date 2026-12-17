@@ -1,0 +1,59 @@
+import Observation
+import ParlorCore
+import SwiftUI
+
+/// The games in the launcher, in order.
+enum GameKind: String, CaseIterable, Identifiable {
+    case mines, blackjack, poker, solitaire, pinball
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .mines: "Mines"
+        case .blackjack: "Blackjack"
+        case .poker: "Poker"
+        case .solitaire: "Solitaire"
+        case .pinball: "Pinball"
+        }
+    }
+
+    /// Games with a screen so far.
+    var isPlayable: Bool { true }
+}
+
+/// Owns everything that's saved: stats and games in progress.
+/// Views read and change `file`; the model saves it at the right moments.
+@MainActor
+@Observable
+final class AppModel {
+    var file: SaveFile
+    private let store: SaveStore?
+
+    init() {
+        if let store = try? SaveStore.standard() {
+            self.store = store
+            file = store.load().file
+        } else {
+            store = nil
+            file = SaveFile()
+        }
+    }
+
+    /// Writes the save file. Called after each finished game or round and
+    /// when the app goes to the background.
+    func save() {
+        try? store?.save(file)
+    }
+
+    /// The quiet line under a game in the launcher.
+    func launcherLine(for game: GameKind, now: Date = Date()) -> String? {
+        switch game {
+        case .mines: LauncherLine.mines(stats: file.stats, difficulty: file.minesDifficulty, now: now)
+        case .blackjack: LauncherLine.blackjack(stats: file.stats, game: file.blackjack)
+        case .poker: LauncherLine.poker(stats: file.stats, table: file.poker)
+        case .solitaire: LauncherLine.solitaire(stats: file.stats)
+        case .pinball: LauncherLine.pinball(stats: file.stats)
+        }
+    }
+}

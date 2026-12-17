@@ -1,0 +1,187 @@
+import Foundation
+import Testing
+@testable import ParlorCore
+
+private let t0 = Date(timeIntervalSince1970: 2_000_000)
+
+/// Plays a Mines board to a win or a loss, `seconds` after the first tap.
+private func played(_ difficulty: MinesDifficulty = .easy, seed: UInt64, win: Bool,
+                    seconds: TimeInterval) -> MinesGame {
+    var game = MinesGame(difficulty: difficulty, seed: seed)
+    game.open(game.startHint ?? Position(row: 0, column: 0), at: t0)
+    let end = t0.addingTimeInterval(seconds)
+    if win {
+        for position in game.grid.allPositions where !game[position].isMine && game[position].state == .covered {
+            game.open(position, at: end)
+        }
+    } else {
+        game.open(game.minePositions[0], at: end)
+    }
+    return game
+}
+
+/// A solved Solitaire game: the first seed the solver can finish quickly.
+private func solvedSolitaire() throws -> SolitaireGame {
+    for seed in UInt64(1)...200 {
+        let game = SolitaireGame(drawMode: .one, seed: seed)
+        if let solution = SolitaireSolver.solve(game, budget: 2_000).solution {
+            return try SolitaireSolver.replay(solution, on: game)
+        }
+    }
+    throw CancellationError()
+}
+
+/// What an app relaunch does to the stats: write them out and read them back.
+private func relaunched(_ stats: StatsBook) throws -> StatsBook {
+    try JSONDecoder().decode(StatsBook.self, from: JSONEncoder().encode(stats))
+}
+
+@Suite("Results: personal bests")
+struct PersonalBestTests {
+
+    @Test("Times: lower is better")
+    func times() {
+        #expect(PersonalBest.time(52, previousBest: nil) == .first)
+        #expect(PersonalBest.time(45, previousBest: 52) == .improved(margin: 7))
+        #expect(PersonalBest.time(52, previousBest: 52) == .matched)
+        #expect(PersonalBest.time(60, previousBest: 52) == .behind(margin: 8, best: 52))
+    }
+
+    @Test("Scores: higher is better")
+    func scores() {
+        #expect(PersonalBest.score(4_600, previousBest: nil) == .first)
+        #expect(PersonalBest.score(5_000, previousBest: 4_600) == .improved(margin: 400))
+        #expect(PersonalBest.score(4_600, previousBest: 4_600) == .matched)
+        #expect(PersonalBest.score(900, previousBest: 4_600) == .behind(margin: 3_700, best: 4_600))
+    }
+
+    @Test("Places: 1st is best")
+    func places() {
+        #expect(PersonalBest.place(3, previousBest: nil) == .first)
+        #expect(PersonalBest.place(1, previousBest: 2) == .improved(margin: 1))
+        #expect(PersonalBest.place(4, previousBest: 2) == .behind(margin: 2, best: 2))
+    }
+
+    @Test("Only a result that is behind isn't a best")
+    func isBest() {
+        #expect(PersonalBest.first.isBest)
+        #expect(PersonalBest.improved(margin: 1).isBest)
+        #expect(PersonalBest.matched.isBest)
+        #expect(!PersonalBest.behind(margin: 1, best: 0).isBest)
+    }
+}
+
+@Suite("Results: Mines")
+struct MinesResultTests {
+
+    @Test("A win cleared the whole board; a loss part of it")
+    func clearedFraction() {
+        let won = played(seed: 11, win: true, seconds: 40)
+        #expect(won.status == .won)
+        #expect(won.clearedFraction == 1)
+        #expect(won.safeCellsOpened == won.safeCellCount)
+
+        let lost = played(seed: 11, win: false, seconds: 40)
+        guard case .lost = lost.status else {
+            Issue.record("Expected a loss")
+            return
+        }
+        #expect(lost.clearedFraction > 0 && lost.clearedFraction < 1)
+        #expect(lost.safeCellsOpened == lost.openedCount - lost.cells.filter { $0.isMine && $0.state == .opened }.count)
+    }
+
+    @Test("The best before a win decides new best or not, and the record updates once")
+    func bests() throws {
+        var stats = StatsBook()
+        let first = played(seed: 1, win: true, seconds: 60)
+        #expect(PersonalBest.time(first.elapsed(at: first.finishedAt!), previousBest: stats.mines(.easy).bestTime) == .first)
+        stats.recordMines(first)
+
+        let slower = played(seed: 2, win: true, seconds: 75)
+        #expect(PersonalBest.time(75, previousBest: stats.mines(.easy).bestTime) == .behind(margin: 15, best: 60))
+        stats.recordMines(slower)
+        #expect(stats.mines(.easy).bestTime == 60)
+
+        let faster = played(seed: 3, win: true, seconds: 48)
+        #expect(PersonalBest.time(48, previousBest: stats.mines(.easy).bestTime) == .improved(margin: 12))
+        stats.recordMines(faster)
+        #expect(stats.mines(.easy).bestTime == 48)
+        #expect(stats.mines(.easy).won == 3)
+
+        let loss = played(seed: 4, win: false, seconds: 20)
+        stats.recordMines(loss)
+        #expect(stats.mines(.easy).played == 4)
+        #expect(stats.mines(.easy).won == 3)
+        #expect(stats.mines(.easy).bestTime == 48)
+    }
+}
+
+@Suite("Results: recorded once, even across a relaunch")
+struct RecordedOnceTests {
+
+    @Test("Mines")
+    func mines() throws {
+        var stats = StatsBook()
+        let game = played(seed: 5, win: true, seconds: 30)
+        stats.recordMines(game)
+        stats = try relaunched(stats)
+        stats.recordMines(game)
+        #expect(stats.mines(.easy).played == 1)
+        #expect(stats.mines(.easy).won == 1)
+    }
+
+    @Test("Solitaire")
+    func solitaire() throws {
+        var stats = StatsBook()
+        let game = try solvedSolitaire()
+        #expect(game.status == .won)
+        stats.recordSolitaire(game)
+        stats = try relaunched(stats)
+        stats.recordSolitaire(game)
+        #expect(stats.solitaire.played == 1)
+        #expect(stats.solitaire.won == 1)
+        #expect(stats.solitaire.fewestMoves == game.moves)
+    }
+
+    @Test("Pinball")
+    func pinball() throws {
+        var stats = StatsBook()
+        stats.recordPinball(score: 4_600, gameID: "a")
+        stats = try relaunched(stats)
+        stats.recordPinball(score: 4_600, gameID: "a")
+        #expect(stats.pinball.games == 1)
+        stats.recordPinball(score: 2_000, gameID: "b")
+        #expect(stats.pinball.games == 2)
+        #expect(stats.pinball.bestScore == 4_600)
+    }
+
+    @Test("Blackjack runs")
+    func blackjack() throws {
+        var stats = StatsBook()
+        var rules = BlackjackGame.Rules.standard
+        rules.startingChips = 10
+        var game = BlackjackGame(rules: rules, seed: 1)
+        while game.ending == nil {
+            try game.deal(bet: 10)
+            while game.phase == .playerTurn { try game.stand() }
+        }
+        stats.recordBlackjackRun(game)
+        stats = try relaunched(stats)
+        stats.recordBlackjackRun(game)
+        #expect(stats.blackjack.shoes == 1)
+    }
+
+    @Test("Poker tournaments")
+    func poker() throws {
+        var stats = StatsBook()
+        var table = PokerTable(seed: 2)
+        while table.phase != .finished {
+            try table.startHand()
+            while table.phase == .playerTurn { try table.act(.allIn) }
+        }
+        stats.recordPokerTournament(table)
+        stats = try relaunched(stats)
+        stats.recordPokerTournament(table)
+        #expect(stats.poker.tournaments == 1)
+    }
+}
