@@ -25,6 +25,9 @@ struct DeviceCutout: Equatable {
     let kind: Kind
     /// In screen points, origin top left.
     let frame: CGRect
+    /// How rounded the corners of the screen are, in points. iOS doesn't
+    /// report this either, but it goes with the generation of cutout.
+    let cornerRadius: CGFloat
 
     /// Island size and distance from the top, in points, by model identifier.
     private static let measuredIslands: [String: (size: CGSize, top: CGFloat)] = [
@@ -54,18 +57,21 @@ struct DeviceCutout: Equatable {
             let island = measuredIslands[model] ?? (CGSize(width: 125, height: 37), 11)
             return DeviceCutout(kind: .dynamicIsland,
                                 frame: CGRect(x: centreX - island.size.width / 2, y: island.top,
-                                              width: island.size.width, height: island.size.height))
+                                              width: island.size.width, height: island.size.height),
+                                cornerRadius: topInset >= 62 ? 62 : 55)
         }
         if topInset >= 44 {
             // Notch: hangs from the top edge, about 162 × 32 points on recent models.
             let size = CGSize(width: 162, height: 32)
             return DeviceCutout(kind: .notch,
                                 frame: CGRect(x: centreX - size.width / 2, y: 0,
-                                              width: size.width, height: size.height))
+                                              width: size.width, height: size.height),
+                                cornerRadius: 47)
         }
         let size = CGSize(width: 100, height: 30)
         return DeviceCutout(kind: .drawn,
                             frame: CGRect(x: centreX - size.width / 2, y: 14,
-                                          width: size.width, height: size.height))
+                                          width: size.width, height: size.height),
+                            cornerRadius: 8)
     }
 }

@@ -123,8 +123,10 @@ final class PinballScene: SKScene {
 
     private func build() {
         let width = size.width, height = size.height
-        let inset: CGFloat = 8
-        let left = inset, right = width - inset
+        // SpriteKit stops the ball about 3 points short of an edge, so the walls
+        // sit that far outside the screen and the ball touches the glass.
+        let cushion: CGFloat = 3
+        let left = -cushion, right = width + cushion, top = height + cushion
         let centre = width / 2
 
         let k = scale
@@ -151,20 +153,20 @@ final class PinballScene: SKScene {
             let onto = CGPoint(x: pivot(side).x - side * Lower.flipperBase * k * 0.26,
                                y: pivot(side).y + Lower.flipperBase * k * 0.966)
             let wall = CGPoint(x: wallX, y: top.y + abs(top.x - wallX) * slope)
-            addWall([wall, top], visible: false)
+            addWall([wall, top])
             addPillFace(from: top, to: end, pill: pill,
                         normal: CGVector(dx: normal.dx / (Lower.pillRadius * k), dy: normal.dy / (Lower.pillRadius * k)))
-            addWall([end, onto], visible: false)
+            addWall([end, onto])
             return [wall, top, end, onto]
         }
         let leftFunnel = funnel(-1, wallX: left), rightFunnel = funnel(1, wallX: right)
 
-        // The sides and top: a faint line.
-        let corner: CGFloat = 100
-        var outline = [leftFunnel[0], CGPoint(x: left, y: height - corner)]
-        outline += arc(centre: CGPoint(x: left + corner, y: height - corner), radius: corner,
+        // The sides and top are the edges of the phone, rounded like its screen.
+        let corner = cutout.cornerRadius
+        var outline = [leftFunnel[0], CGPoint(x: left, y: top - corner)]
+        outline += arc(centre: CGPoint(x: left + corner, y: top - corner), radius: corner,
                        from: .pi, to: .pi / 2)
-        outline += arc(centre: CGPoint(x: right - corner, y: height - corner), radius: corner,
+        outline += arc(centre: CGPoint(x: right - corner, y: top - corner), radius: corner,
                        from: .pi / 2, to: 0)
         outline.append(rightFunnel[0])
         addWall(outline)
@@ -216,12 +218,12 @@ final class PinballScene: SKScene {
         }
     }
 
-    private func addWall(_ points: [CGPoint], visible: Bool = true) {
+    /// Walls are only physics. Nothing is drawn for them.
+    private func addWall(_ points: [CGPoint]) {
         let path = CGMutablePath()
         path.addLines(between: points)
         let node = SKShapeNode(path: path)
-        node.strokeColor = visible ? UIColor.white.withAlphaComponent(0.1) : .clear
-        node.lineWidth = 1
+        node.strokeColor = .clear
         let body = SKPhysicsBody(edgeChainFrom: path)
         body.categoryBitMask = Category.wall
         body.friction = 0.1
