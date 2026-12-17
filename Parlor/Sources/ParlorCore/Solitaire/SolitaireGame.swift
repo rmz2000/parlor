@@ -59,6 +59,32 @@ public struct SolitaireGame: Codable, Sendable {
         case draw
     }
 
+    /// A hint in words, like "7♠ to the 8♥" or "A♦ to the foundation".
+    public func describe(_ hint: Hint) -> String {
+        switch hint {
+        case .draw:
+            return stock.isEmpty ? "Turn the deck over" : "Draw a card"
+        case .move(let from, let index, let to):
+            let card: Card? = switch from {
+            case .tableau(let column): tableau[column].indices.contains(index) ? tableau[column][index].card : nil
+            case .waste: waste.last
+            case .foundation(let suit): foundation(suit).last
+            case .stock: nil
+            }
+            guard let card else { return "Draw a card" }
+            let name = card.rank.label + card.suit.glyph + "\u{FE0E}"
+            switch to {
+            case .foundation:
+                return "\(name) to the foundation"
+            case .tableau(let column):
+                guard let under = tableau[column].last?.card else { return "\(name) to the empty column" }
+                return "\(name) to the \(under.rank.label)\(under.suit.glyph)\u{FE0E}"
+            case .waste, .stock:
+                return "Move the \(name)"
+            }
+        }
+    }
+
     /// Everything on the table, so undo can restore it in one step.
     struct Layout: Codable, Sendable, Equatable {
         var stock: [Card] = []

@@ -17,7 +17,6 @@ struct SolitaireView: View {
 
     @Namespace private var cardSpace
     @AppStorage("solitaireDrawThree") private var drawThree = false
-    @AppStorage("solitaireWinnableOnly") private var winnableOnly = true
 
     @State private var dealing = false
     @State private var finishing = false
@@ -36,7 +35,9 @@ struct SolitaireView: View {
     /// Set when this win took fewer moves than any before it.
     @State private var fewestMoves = false
 
-    private static let gap: CGFloat = 6
+    private static let gap: CGFloat = 5
+    /// The cards get more of the screen's width than the text around them.
+    private static let tableMargin: CGFloat = 12
 
     private var game: SolitaireGame? { model.file.solitaire }
 
@@ -80,6 +81,7 @@ struct SolitaireView: View {
                     }
                 }
             }
+            .padding(.horizontal, Self.tableMargin - Space.margin)
             .padding(.top, Space.margin)
             status
                 .padding(.top, Space.unit)
@@ -136,13 +138,23 @@ struct SolitaireView: View {
                             ?? "Empty \(suit.name) foundation")
     }
 
-    /// The waste: one card, or a fan of three when drawing three.
+    /// The waste: one card, or a fan of three when drawing three. The fan
+    /// borrows the empty column to its left, so each card shows its rank,
+    /// and only the one you can play is fully lit.
     private func waste(_ game: SolitaireGame, metrics: CardMetrics) -> some View {
-        let shown = Array(game.waste.suffix(game.drawMode == .three ? 3 : 2))
-        let fan = game.drawMode == .three ? metrics.width * 0.3 : 0
+        let three = game.drawMode == .three
+        let shown = Array(game.waste.suffix(three ? 3 : 2))
+        let fan = three ? (metrics.width + Self.gap) / 2 : 0
         return ZStack(alignment: .trailing) {
             ForEach(Array(shown.enumerated()), id: \.element.id) { index, card in
-                cardView(card, faceUp: true, metrics: metrics, showsCentre: index == shown.count - 1)
+                let playable = index == shown.count - 1
+                cardView(card, faceUp: true, metrics: metrics, showsCentre: playable)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Ink.ground.opacity(three && !playable ? 0.5 : 0))
+                            .allowsHitTesting(false)
+                    }
+                    .cardEdge()
                     .offset(x: -fan * CGFloat(shown.count - 1 - index))
             }
         }
@@ -156,8 +168,7 @@ struct SolitaireView: View {
             emptySlot(metrics: metrics, glyph: game.waste.isEmpty ? "" : "↺")
             if let top = game.stock.last {
                 cardView(top, faceUp: false, metrics: metrics)
-                    .offset(y: hintedStock ? -6 : 0)
-                    .scaleEffect(hintedStock ? 1.06 : 1)
+                    .overlay { hintRing(shown: hintedStock) }
             }
         }
         .frame(width: metrics.width, height: metrics.height)
@@ -192,8 +203,8 @@ struct SolitaireView: View {
     /// Face-down cards overlap tightly, face-up ones show their corner.
     /// Long columns squeeze so they always fit.
     private static func offsets(for slots: [SolitaireGame.Slot], metrics: CardMetrics, height: CGFloat) -> [CGFloat] {
-        let down: CGFloat = metrics.height * 0.11
-        var up: CGFloat = metrics.height * 0.38
+        let down: CGFloat = metrics.height * 0.13
+        var up: CGFloat = metrics.height * 0.44
         let downs = CGFloat(slots.filter { !$0.isFaceUp }.count)
         let ups = CGFloat(max(slots.filter(\.isFaceUp).count - 1, 0))
         if ups > 0 {
@@ -210,10 +221,18 @@ struct SolitaireView: View {
     private func cardView(_ card: Card, faceUp: Bool, metrics: CardMetrics, showsCentre: Bool = true) -> some View {
         FlippingCard(card: card, angle: faceUp ? 0 : 180, metrics: metrics, showsCentre: showsCentre)
             .matchedGeometryEffect(id: card.id, in: cardSpace)
-            .offset(x: shakingID == card.id ? shakeOffset : 0,
-                    y: hintedID == card.id ? -6 : 0)
-            .scaleEffect(hintedID == card.id ? 1.06 : 1)
-            .animation(Motion.interface, value: hintedID)
+            .overlay { hintRing(shown: hintedID == card.id) }
+            .offset(x: shakingID == card.id ? shakeOffset : 0)
+    }
+
+    /// What a hint points at: a ring just outside the card.
+    private func hintRing(shown: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .strokeBorder(Ink.primary, lineWidth: 2)
+            .padding(-4)
+            .opacity(shown ? 1 : 0)
+            .animation(Motion.interface, value: shown)
+            .allowsHitTesting(false)
     }
 
     private func emptySlot(metrics: CardMetrics, glyph: String) -> some View {
@@ -229,8 +248,10 @@ struct SolitaireView: View {
 
     private var status: some View {
         HStack {
-            if let note {
-                Text(note)
+            if dealing {
+                Text("Dealing")
+            } else if let note {
+                Text(note).foregroundStyle(Ink.primary)
             } else if let game {
                 let moves = game.moves == 1 ? "1 move" : "\(game.moves) moves"
                 Text(game.status == .won ? "You win. · \(moves)" : moves)
@@ -246,7 +267,7 @@ struct SolitaireView: View {
         .animation(Motion.number, value: game?.moves)
     }
 
-    /// Draw 1, Draw 3 and "Winnable only": the deal for the next game.
+    /// Draw 1 and Draw 3. Every deal is one the solver has proved can be won.
     private var modes: some View {
         HStack(spacing: Space.unit * 3) {
             Button("Draw 1") { choose(drawThree: false) }
@@ -254,13 +275,6 @@ struct SolitaireView: View {
             Button("Draw 3") { choose(drawThree: true) }
                 .buttonStyle(WordButtonStyle(color: drawThree ? Ink.primary : Ink.tertiary))
             Spacer()
-            Button("Winnable only") {
-                Haptics.shared.tick()
-                Sounds.shared.play(.tap)
-                winnableOnly.toggle()
-            }
-            .buttonStyle(WordButtonStyle(color: winnableOnly ? Ink.primary : Ink.tertiary,
-                                         font: Typeface.caption()))
         }
     }
 
@@ -390,7 +404,13 @@ struct SolitaireView: View {
         guard let game else { return }
         Haptics.shared.tick()
         Sounds.shared.play(.tap)
-        switch game.hint() {
+        let suggestion = game.hint()
+        if let suggestion {
+            let words = game.describe(suggestion)
+            withAnimation(Motion.interface) { note = words }
+            AccessibilityNotification.Announcement(words).post()
+        }
+        switch suggestion {
         case .draw?:
             withAnimation(Motion.interface) { hintedStock = true }
         case .move(let from, let index, _)?:
@@ -459,8 +479,8 @@ struct SolitaireView: View {
         newDeal()
     }
 
-    /// Deals a new game. With "Winnable only", the solver checks the deal
-    /// first, off the main thread. A game left mid-play counts as played.
+    /// Deals a new game. The solver checks the deal first, off the main
+    /// thread. A game left mid-play counts as played.
     private func newDeal() {
         guard !dealing else { return }
         if let current = game, current.status == .playing {
@@ -469,10 +489,12 @@ struct SolitaireView: View {
         dealing = true
         note = nil
         let mode: SolitaireGame.DrawMode = drawThree ? .three : .one
-        let winnable = winnableOnly
         Task {
             let fresh = await Task.detached(priority: .userInitiated) {
-                winnable ? SolitaireGame.winnable(drawMode: mode) : SolitaireGame(drawMode: mode)
+                // One call all but always succeeds; go again if it doesn't.
+                var deal = SolitaireGame.winnable(drawMode: mode)
+                while !deal.verifiedWinnable { deal = SolitaireGame.winnable(drawMode: mode) }
+                return deal
             }.value
             best = nil
             fewestMoves = false

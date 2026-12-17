@@ -15,6 +15,8 @@ struct MinesView: View {
     let onBack: () -> Void
 
     @AppStorage("minesShowingDaily") private var showingDaily = false
+    /// Set the first time a flag is placed, after which "Hold to flag" never shows.
+    @AppStorage("minesFlagLearned") private var flagLearned = false
     /// How long each cell waits before appearing, for the cascade.
     @State private var revealDelays: [Int: Double] = [:]
     /// The one-frame inversion that marks a win.
@@ -135,13 +137,32 @@ struct MinesView: View {
         .foregroundStyle(Ink.primary)
     }
 
+    /// Only during a first game, until a flag has been placed.
+    private var showsFlagHint: Bool {
+        !flagLearned && game.status == .playing
+            && MinesDifficulty.allCases.allSatisfy { model.file.stats.mines($0).played == 0 }
+    }
+
     private var status: some View {
-        HStack {
-            Text(message ?? "\(game.minesLeft) left")
-                .font(Typeface.number(13))
-                .foregroundStyle(message == nil ? Ink.secondary : Ink.primary)
-                .contentTransition(.numericText())
-                .animation(Motion.number, value: game.minesLeft)
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(message ?? "\(game.minesLeft) left")
+                    .font(Typeface.number(13))
+                    .foregroundStyle(message == nil ? Ink.secondary : Ink.primary)
+                    .contentTransition(.numericText())
+                    .animation(Motion.number, value: game.minesLeft)
+                if isInspectingLoss {
+                    Text("Red is the mine you hit. The dots are the rest.")
+                        .font(Typeface.caption())
+                        .foregroundStyle(Ink.secondary)
+                } else if showsFlagHint {
+                    Text("Hold to flag")
+                        .font(Typeface.caption())
+                        .foregroundStyle(Ink.secondary)
+                        .transition(.opacity)
+                }
+            }
+            .animation(Motion.interface, value: showsFlagHint)
             Spacer()
             if game.isFinished, showingDaily,
                let text = DailyShare.text(for: game, stats: model.file.stats) {
@@ -167,12 +188,26 @@ struct MinesView: View {
         }
     }
 
+    /// A lost board stays up until the player asks for the result, so they
+    /// can see what happened.
+    private var isInspectingLoss: Bool {
+        if case .lost = game.status, currentGame != nil { return !showingSummary }
+        return false
+    }
+
     private var actions: some View {
         HStack {
             Button("Back", action: onBack)
                 .buttonStyle(WordButtonStyle(color: Ink.secondary))
             Spacer()
-            if !showingDaily && game.status != .ready {
+            if isInspectingLoss {
+                Button("See result") {
+                    Haptics.shared.light()
+                    Sounds.shared.play(.tap)
+                    withAnimation(Motion.handOff(reduceMotion: reduceMotion)) { showingSummary = true }
+                }
+                .buttonStyle(WordButtonStyle(font: Typeface.title()))
+            } else if !showingDaily && game.status != .ready {
                 Button(game.isFinished ? "Again" : "New") { newGame() }
                     .buttonStyle(WordButtonStyle())
             }
@@ -321,7 +356,6 @@ struct MinesView: View {
             best = nil
             finish(next)
             message = "Lost."
-            showSummary(after: 0, for: next)
         }
     }
 
@@ -331,6 +365,7 @@ struct MinesView: View {
         guard next.toggleFlag(position) else { return }
         Haptics.shared.rigid()
         Sounds.shared.play(.flag)
+        flagLearned = true
         revealDelays = [:]
         setGame(next)
     }

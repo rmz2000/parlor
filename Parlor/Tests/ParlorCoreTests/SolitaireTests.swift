@@ -334,3 +334,23 @@ struct SolitaireStatsTests {
         #expect(restored.solitaire?.drawMode == .three)
     }
 }
+
+@Suite struct SolitaireHintWordsTests {
+    private let game = SolitaireGame(drawMode: .one, seed: 7)
+
+    @Test func aDrawIsDescribed() {
+        #expect(game.describe(.draw) == "Draw a card")
+    }
+
+    @Test func aMoveToTheFoundationNamesTheCard() {
+        let card = game.tableau[0][0].card
+        let words = game.describe(.move(from: .tableau(0), index: 0, to: .foundation(card.suit)))
+        #expect(words == "\(card.rank.label)\(card.suit.glyph)\u{FE0E} to the foundation")
+    }
+
+    @Test func aMoveBetweenColumnsNamesBothCards() {
+        let moving = game.tableau[0][0].card, under = game.tableau[1].last!.card
+        let words = game.describe(.move(from: .tableau(0), index: 0, to: .tableau(1)))
+        #expect(words == "\(moving.rank.label)\(moving.suit.glyph)\u{FE0E} to the \(under.rank.label)\(under.suit.glyph)\u{FE0E}")
+    }
+}

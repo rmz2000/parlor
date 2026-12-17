@@ -36,6 +36,8 @@ struct BlackjackView: View {
     @State private var showingSummary = false
     /// Set when this run made a new best shoe.
     @State private var isNewBest = false
+    /// How wide the table is, so hands know how much room they have.
+    @State private var tableWidth: CGFloat = 354
 
     private static let betOptions = [10, 50, 100, 250, 500]
     /// Cards a round uses on average, for "about 9 more".
@@ -95,6 +97,7 @@ struct BlackjackView: View {
             controls
                 .padding(.top, Space.unit * 2)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
     }
 
     /// "Hand 7 · about 9 more" and how far up or down the run is, over a
@@ -147,13 +150,22 @@ struct BlackjackView: View {
                 .font(Typeface.caption())
                 .foregroundStyle(Ink.secondary)
                 .contentTransition(.numericText())
-            HandOfCards(cards: cards, faceDownID: hole, metrics: .regular)
+            HandOfCards(cards: cards, faceDownID: hole, metrics: .regular, available: tableWidth)
         }
     }
 
     private var player: some View {
         let metrics: CardMetrics = game.hands.count > 2 ? .compact : .regular
-        return HStack(alignment: .top, spacing: game.hands.count > 2 ? Space.unit * 2 : Space.margin) {
+        let spacing = game.hands.count > 2 ? Space.unit * 2 : Space.margin
+        let count = CGFloat(max(game.hands.count, 1))
+        let share = (tableWidth - spacing * (count - 1)) / count
+        // Split hands with a lot of cards can need more than the table has,
+        // even closed up. Then the whole row shrinks to fit.
+        let needed = game.hands.reduce(spacing * (count - 1)) { width, hand in
+            width + metrics.handWidth(for: hand.cards.count, in: share)
+        }
+        let fit = min(1, tableWidth / max(needed, 1))
+        return HStack(alignment: .top, spacing: spacing) {
             if game.hands.isEmpty {
                 VStack(alignment: .leading, spacing: Space.unit + 2) {
                     HandOfCards(cards: [], metrics: metrics)
@@ -162,18 +174,22 @@ struct BlackjackView: View {
                 }
             }
             ForEach(Array(game.hands.enumerated()), id: \.element.id) { index, hand in
-                handView(hand, index: index, metrics: metrics)
+                handView(hand, index: index, metrics: metrics, available: share)
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
+        .scaleEffect(fit, anchor: .topLeading)
+        .frame(width: tableWidth, alignment: .leading)
     }
 
-    private func handView(_ hand: BlackjackGame.Hand, index: Int, metrics: CardMetrics) -> some View {
+    private func handView(_ hand: BlackjackGame.Hand, index: Int, metrics: CardMetrics,
+                          available: CGFloat) -> some View {
         let cards = hand.cards.filter { shown.contains($0.id) }
         let isActive = game.phase == .playerTurn && game.activeHandIndex == index && game.hands.count > 1
         let label = game.hands.count > 1 ? "" : "You · "
         let total = cards.isEmpty ? "" : totalText(cards)
         return VStack(alignment: .leading, spacing: Space.unit + 2) {
-            HandOfCards(cards: cards, metrics: metrics)
+            HandOfCards(cards: cards, metrics: metrics, available: available)
             Text(label + total + (hand.isDoubled ? " · ×2" : ""))
                 .font(Typeface.caption())
                 .foregroundStyle(isActive || game.hands.count == 1 ? Ink.primary : Ink.secondary)
