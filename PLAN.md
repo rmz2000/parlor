@@ -298,7 +298,8 @@ The full spec is in **[DESIGN.md](DESIGN.md)**. The short version:
 - **Sound (17 Dec 2026):** 22 short sounds, synthesised by `tools/make_sounds.py` and played by `Design/Sounds.swift` beside the existing haptics. Ambient audio session (silent switch mutes it, music keeps playing), "Sound on/off" on the launcher. Losing a hand is silent. Run the script to change a sound; open `tools/listen.html` to hear them.
 - **App icon (17 Dec 2026):** the white dot on black from DESIGN.md, with dark and tinted versions. Drawn by `tools/make_icon.py`. No Paper alternate yet, since the app has no Paper theme.
 - **Pinball resumes (17 Dec 2026):** leaving a game (Back, switching apps, force quit) saves score, ball number and the ball's position and speed. It comes back frozen with "Tap to resume".
-- **Toolchain:** Xcode 27.3 is installed. `swift test` in `Parlor/` runs all 203 tests. The command line still points at the old tools, so run `sudo xcode-select -s /Applications/Xcode.app` once, or set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The old workaround script is removed.
+- **The app that lets you finish (17 Dec 2026):** Pinball teaches itself on a first game (with ball save), cards never merge, New and All in ask first, the daily Mines board is a Today section on the home screen with sharing and no streaks, and each home screen line says Continue or how long the game takes. Deals are always solver-verified.
+- **Toolchain:** Xcode 27.3 is installed. `swift test` in `Parlor/` runs all 224 tests. The command line still points at the old tools, so run `sudo xcode-select -s /Applications/Xcode.app` once, or set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The old workaround script is removed.
 
 ## 11. Open decisions
 
