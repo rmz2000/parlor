@@ -33,7 +33,13 @@ final class AppModel {
     init() {
         if let store = try? SaveStore.standard() {
             self.store = store
-            file = store.load().file
+            // Games come back paused. A save from before clocks could pause
+            // is paused as of when it was written, which is when you left.
+            let written = try? FileManager.default
+                .attributesOfItem(atPath: store.fileURL.path)[.modificationDate] as? Date
+            var loaded = store.load().file
+            loaded.pauseClocks(at: written ?? Date())
+            file = loaded
         } else {
             store = nil
             file = SaveFile()

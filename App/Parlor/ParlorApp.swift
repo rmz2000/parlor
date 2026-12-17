@@ -17,6 +17,7 @@ struct ParlorApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                model.file.pauseClocks()
                 model.save()
             }
         }

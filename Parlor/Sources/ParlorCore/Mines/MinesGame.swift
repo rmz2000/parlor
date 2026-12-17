@@ -73,6 +73,10 @@ public struct MinesGame: Codable, Sendable {
     public private(set) var status: Status = .ready
     public private(set) var startedAt: Date?
     public private(set) var finishedAt: Date?
+    /// When the clock was stopped, while the player is away from the game.
+    public private(set) var pausedAt: Date?
+    /// Time spent paused so far. Nil in saves from before games could pause.
+    private var pausedTime: TimeInterval?
     /// True when the generator proved this exact layout solvable without guessing.
     public private(set) var verifiedNoGuess = false
     private var minesPlaced = false
@@ -140,11 +144,25 @@ public struct MinesGame: Codable, Sendable {
         cells.indices.filter { cells[$0].isMine }.map(grid.position(at:))
     }
 
-    /// Seconds played. The timer starts on the first opened cell and stops
-    /// when the game ends.
+    /// Seconds played. The timer starts on the first opened cell, stops
+    /// when the game ends, and doesn't count time spent paused.
     public func elapsed(at now: Date) -> TimeInterval {
         guard let startedAt else { return 0 }
-        return (finishedAt ?? now).timeIntervalSince(startedAt)
+        let end = finishedAt ?? pausedAt ?? now
+        return max(0, end.timeIntervalSince(startedAt) - (pausedTime ?? 0))
+    }
+
+    /// Stops the clock. Does nothing unless a game is under way and running.
+    public mutating func pause(at now: Date = Date()) {
+        guard status == .playing, pausedAt == nil else { return }
+        pausedAt = now
+    }
+
+    /// Starts the clock again after `pause`.
+    public mutating func resume(at now: Date = Date()) {
+        guard let since = pausedAt else { return }
+        pausedTime = (pausedTime ?? 0) + max(0, now.timeIntervalSince(since))
+        pausedAt = nil
     }
 
     // MARK: Moves
@@ -154,6 +172,7 @@ public struct MinesGame: Codable, Sendable {
     @discardableResult
     public mutating func open(_ position: Position, at now: Date = Date()) -> MoveResult {
         guard !isFinished, grid.contains(position) else { return .nothing }
+        resume(at: now)  // A move means the player is back.
         let index = grid.index(of: position)
 
         switch cells[index].state {

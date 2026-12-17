@@ -32,6 +32,13 @@ public struct SaveFile: Codable, Sendable {
 
     public init() {}
 
+    /// Stops the clock on every timed game, for when the player leaves the app.
+    public mutating func pauseClocks(at now: Date = Date()) {
+        mines?.pause(at: now)
+        dailyMines?.pause(at: now)
+        solitaire?.pause(at: now)
+    }
+
     // MARK: Coding
 
     enum CodingKeys: String, CodingKey {

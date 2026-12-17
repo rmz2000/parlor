@@ -10,6 +10,7 @@ import SwiftUI
 struct MinesView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     let names: Namespace.ID
     let onBack: () -> Void
 
@@ -67,6 +68,25 @@ struct MinesView: View {
             }
         }
         .task { await prepareDaily() }
+        // Only the board you're looking at has its clock running.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { runVisibleClock() }
+        }
+        .onChange(of: showingDaily) { runVisibleClock() }
+        .onDisappear {
+            model.file.mines?.pause()
+            model.file.dailyMines?.pause()
+        }
+    }
+
+    private func runVisibleClock() {
+        if showingDaily {
+            model.file.mines?.pause()
+            model.file.dailyMines?.resume()
+        } else {
+            model.file.dailyMines?.pause()
+            model.file.mines?.resume()
+        }
     }
 
     // MARK: Zones
@@ -331,6 +351,7 @@ struct MinesView: View {
         if model.file.mines == nil {
             model.file.mines = MinesGame(difficulty: model.file.minesDifficulty, noGuess: true)
         }
+        runVisibleClock()
         message = endMessage(for: game)
         if let finished = currentGame, finished.isFinished {
             // In case the app closed between the end and saving it.

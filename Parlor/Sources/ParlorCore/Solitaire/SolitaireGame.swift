@@ -78,6 +78,10 @@ public struct SolitaireGame: Codable, Sendable {
     public private(set) var moves = 0
     public private(set) var startedAt: Date?
     public private(set) var finishedAt: Date?
+    /// When the clock was stopped, while the player is away from the game.
+    public private(set) var pausedAt: Date?
+    /// Time spent paused so far. Nil in saves from before games could pause.
+    private var pausedTime: TimeInterval?
     private var history: [Layout] = []
     /// True when the solver proved this deal can be won.
     public internal(set) var verifiedWinnable = false
@@ -150,9 +154,24 @@ public struct SolitaireGame: Codable, Sendable {
 
     public var canUndo: Bool { !history.isEmpty && status != .won }
 
+    /// Seconds played, not counting time spent paused.
     public func elapsed(at now: Date) -> TimeInterval {
         guard let startedAt else { return 0 }
-        return (finishedAt ?? now).timeIntervalSince(startedAt)
+        let end = finishedAt ?? pausedAt ?? now
+        return max(0, end.timeIntervalSince(startedAt) - (pausedTime ?? 0))
+    }
+
+    /// Stops the clock. Does nothing unless a game is under way and running.
+    public mutating func pause(at now: Date = Date()) {
+        guard status == .playing, pausedAt == nil else { return }
+        pausedAt = now
+    }
+
+    /// Starts the clock again after `pause`.
+    public mutating func resume(at now: Date = Date()) {
+        guard let since = pausedAt else { return }
+        pausedTime = (pausedTime ?? 0) + max(0, now.timeIntervalSince(since))
+        pausedAt = nil
     }
 
     /// The cards that would move if picked up at `index` of `pile`: a run
@@ -378,6 +397,7 @@ public struct SolitaireGame: Codable, Sendable {
     }
 
     private mutating func begin(at now: Date) {
+        resume(at: now)  // A move means the player is back.
         if status == .ready {
             status = .playing
             startedAt = now

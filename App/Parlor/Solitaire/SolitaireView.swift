@@ -11,6 +11,7 @@ import SwiftUI
 struct SolitaireView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     let names: Namespace.ID
     let onBack: () -> Void
 
@@ -55,6 +56,11 @@ struct SolitaireView: View {
         .padding(.bottom, Space.unit)
         .inversionFlash(flash)
         .onAppear(perform: prepare)
+        // The clock only runs while you're looking at the game.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.file.solitaire?.resume() }
+        }
+        .onDisappear { model.file.solitaire?.pause() }
     }
 
     // MARK: Zones
@@ -326,6 +332,7 @@ struct SolitaireView: View {
             newDeal()
             return
         }
+        model.file.solitaire?.resume()
         if game.status == .won {
             // In case the app closed between the win and saving it.
             // Recording the same game twice counts it once.
