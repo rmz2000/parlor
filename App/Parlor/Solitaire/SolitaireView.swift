@@ -41,6 +41,9 @@ struct SolitaireView: View {
     /// The card (or the stock) a hint points at.
     @State private var hintedID: Int?
     @State private var hintedStock = false
+    /// Where the hinted card goes: the card it lands on, or the empty pile.
+    @State private var hintedTargetID: Int?
+    @State private var hintedTargetPile: SolitaireGame.Pile?
     /// The game is solved and its result is on screen.
     @State private var showingSummary = false
     /// How the time compared with the best before this win.
@@ -140,6 +143,7 @@ struct SolitaireView: View {
         let pile = game.foundation(suit)
         return ZStack {
             emptySlot(metrics: metrics, glyph: suit.glyph)
+                .overlay { hintRing(shown: hintedTargetPile == .foundation(suit), dashed: true) }
             ForEach(Array(pile.suffix(2).enumerated()), id: \.element.id) { _, card in
                 cardView(card, faceUp: true, metrics: metrics)
             }
@@ -198,6 +202,7 @@ struct SolitaireView: View {
                 let offsets = Self.offsets(for: slots, metrics: metrics, height: height)
                 ZStack(alignment: .top) {
                     emptySlot(metrics: metrics, glyph: "")
+                        .overlay { hintRing(shown: hintedTargetPile == .tableau(column), dashed: true) }
                     ForEach(Array(slots.enumerated()), id: \.element.card.id) { index, slot in
                         cardView(slot.card, faceUp: slot.isFaceUp, metrics: metrics,
                                  showsCentre: index == slots.count - 1)
@@ -235,13 +240,14 @@ struct SolitaireView: View {
         FlippingCard(card: card, angle: faceUp ? 0 : 180, metrics: metrics, showsCentre: showsCentre)
             .matchedGeometryEffect(id: card.id, in: cardSpace)
             .overlay { hintRing(shown: hintedID == card.id) }
+            .overlay { hintRing(shown: hintedTargetID == card.id, dashed: true) }
             .offset(x: shakingID == card.id ? shakeOffset : 0)
     }
 
     /// What a hint points at: a ring just outside the card.
-    private func hintRing(shown: Bool) -> some View {
+    private func hintRing(shown: Bool, dashed: Bool = false) -> some View {
         RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .strokeBorder(Ink.primary, lineWidth: 2)
+            .strokeBorder(Ink.primary, style: StrokeStyle(lineWidth: 2, dash: dashed ? [5, 4] : []))
             .padding(-4)
             .opacity(shown ? 1 : 0)
             .animation(Motion.interface, value: shown)
@@ -271,9 +277,6 @@ struct SolitaireView: View {
                     .contentTransition(.numericText())
             }
             Spacer()
-            if let game, game.verifiedWinnable {
-                Text("Winnable deal").foregroundStyle(Ink.tertiary)
-            }
         }
         .font(Typeface.number(13))
         .foregroundStyle(Ink.secondary)
@@ -410,6 +413,8 @@ struct SolitaireView: View {
         withAnimation(Motion.interface) {
             hintedID = nil
             hintedStock = false
+            hintedTargetID = nil
+            hintedTargetPile = nil
         }
         note = nil
         do {
@@ -455,14 +460,23 @@ struct SolitaireView: View {
         switch suggestion {
         case .draw?:
             withAnimation(Motion.interface) { hintedStock = true }
-        case .move(let from, let index, _)?:
+        case .move(let from, let index, let to)?:
+            let landsOn: Card? = switch to {
+            case .tableau(let column): game.tableau[column].last?.card
+            case .foundation(let suit): game.foundation(suit).last
+            case .stock, .waste: nil
+            }
             let card: Card? = switch from {
             case .tableau(let column): game.tableau[column][index].card
             case .waste: game.waste.last
             case .foundation(let suit): game.foundation(suit).last
             case .stock: nil
             }
-            withAnimation(Motion.interface) { hintedID = card?.id }
+            withAnimation(Motion.interface) {
+                hintedID = card?.id
+                hintedTargetID = landsOn?.id
+                hintedTargetPile = landsOn == nil ? to : nil
+            }
         case nil:
             withAnimation(Motion.interface) { note = "No moves left. Undo or deal again." }
         }

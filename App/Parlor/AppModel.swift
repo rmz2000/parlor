@@ -74,13 +74,6 @@ final class AppModel {
         }
     }
 
-    /// The games in the order the launcher shows them: anything left
-    /// unfinished first, then the rest in their usual order.
-    var launcherOrder: [GameKind] {
-        let all = GameKind.allCases
-        return all.filter { launcherLine(for: $0).isContinue } + all.filter { !launcherLine(for: $0).isContinue }
-    }
-
     /// Gets a game ready to be opened from the launcher. If the only
     /// unfinished Mines game is on another difficulty, that's the one that opens.
     func prepareToOpen(_ game: GameKind) {

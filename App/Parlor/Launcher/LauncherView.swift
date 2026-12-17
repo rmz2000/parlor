@@ -23,7 +23,7 @@ struct LauncherView: View {
                         Spacer(minLength: Space.unit * 2)
                         today(now: context.date)
                             .padding(.bottom, Space.unit * 2)
-                        ForEach(model.launcherOrder) { game in
+                        ForEach(GameKind.allCases) { game in
                             row(for: game)
                         }
                         footer

@@ -228,8 +228,8 @@ struct BlackjackView: View {
         Group {
             if resultsShown && !game.hands.isEmpty {
                 let net = game.hands.reduce(0) { $0 + $1.payout } - game.totalBet
-                Text(ParlorFormat.signedChips(net))
-            } else if controlsPhase == .playerTurn || busy, game.totalBet > 0 {
+                Text("\(ParlorFormat.signedChips(net)) this hand")
+            } else if controlsPhase == .playerTurn, game.totalBet > 0 {
                 Text("Bet \(ParlorFormat.chips(game.totalBet))")
                     .contentTransition(.numericText(value: Double(game.totalBet)))
             } else {

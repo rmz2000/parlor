@@ -126,7 +126,13 @@ struct MinesView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: Space.unit * 2) {
-            modes
+            // The daily has no difficulty. The row keeps its space, so Back
+            // and the board sit where they always do.
+            if showingDaily {
+                modes.hidden()
+            } else {
+                modes
+            }
             actions
         }
     }
@@ -196,22 +202,16 @@ struct MinesView: View {
             }
             .animation(Motion.interface, value: showsFlagHint)
             Spacer()
-            if game.isFinished, showingDaily, let text = DailyShare.text(for: game) {
-                ShareLink(item: text) {
-                    Text("Share").font(Typeface.caption()).tapTarget()
-                }
-                .foregroundStyle(Ink.primary)
-            }
         }
     }
 
-    /// Easy, Medium, Hard and Daily as words; the current one in full white.
+    /// Easy, Medium and Hard as words; the current one in full white. The
+    /// daily isn't a difficulty: it opens from Today on the home screen.
     /// On one line, or on two when large text won't fit on one.
     private var modes: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.unit * 3) {
                 ForEach(MinesDifficulty.allCases, id: \.self) { modeButton($0) }
-                dailyButton
                 Spacer(minLength: 0)
             }
             VStack(alignment: .leading, spacing: Space.unit) {
@@ -222,7 +222,6 @@ struct MinesView: View {
                 }
                 HStack(spacing: Space.unit * 3) {
                     modeButton(.hard)
-                    dailyButton
                     Spacer(minLength: 0)
                 }
             }
@@ -234,11 +233,6 @@ struct MinesView: View {
         let selected = !showingDaily && model.file.minesDifficulty == difficulty
         return Button(difficulty.rawValue.capitalized) { choose(difficulty) }
             .buttonStyle(WordButtonStyle(color: selected ? Ink.primary : Ink.secondary))
-    }
-
-    private var dailyButton: some View {
-        Button("Daily") { chooseDaily() }
-            .buttonStyle(WordButtonStyle(color: showingDaily ? Ink.primary : Ink.secondary))
     }
 
     /// A lost board stays up until the player asks for the result, so they
@@ -280,7 +274,9 @@ struct MinesView: View {
 
     private var result: some View {
         ResultScreen(summary: summary, onBack: onBack) {
-            modes
+            if !showingDaily {
+                modes
+            }
         } primary: {
             if showingDaily {
                 if let text = DailyShare.text(for: game) {
@@ -498,21 +494,6 @@ struct MinesView: View {
         runVisibleClock()
         best = comparison(for: game)
         withAnimation(Motion.handOff(reduceMotion: reduceMotion)) { showingSummary = game.isFinished }
-    }
-
-    private func chooseDaily() {
-        guard !isGenerating else { return }
-        Haptics.shared.tick()
-        Sounds.shared.play(.tap)
-        withAnimation(Motion.interface) {
-            showingDaily = true
-            revealDelays = [:]
-            message = endMessage(for: game)
-        }
-        best = nil
-        withAnimation(Motion.handOff(reduceMotion: reduceMotion)) {
-            showingSummary = currentGame?.isFinished == true
-        }
     }
 
     /// Starts a fresh board. One left mid-game counts as a loss.
