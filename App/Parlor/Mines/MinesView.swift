@@ -190,17 +190,38 @@ struct MinesView: View {
     }
 
     /// Easy, Medium, Hard and Daily as words; the current one in full white.
+    /// On one line, or on two when large text won't fit on one.
     private var modes: some View {
-        HStack(spacing: Space.unit * 3) {
-            ForEach(MinesDifficulty.allCases, id: \.self) { difficulty in
-                let selected = !showingDaily && model.file.minesDifficulty == difficulty
-                Button(difficulty.rawValue.capitalized) { choose(difficulty) }
-                    .buttonStyle(WordButtonStyle(color: selected ? Ink.primary : Ink.tertiary))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.unit * 3) {
+                ForEach(MinesDifficulty.allCases, id: \.self) { modeButton($0) }
+                dailyButton
+                Spacer(minLength: 0)
             }
-            Button("Daily") { chooseDaily() }
-                .buttonStyle(WordButtonStyle(color: showingDaily ? Ink.primary : Ink.tertiary))
-            Spacer()
+            VStack(alignment: .leading, spacing: Space.unit) {
+                HStack(spacing: Space.unit * 3) {
+                    modeButton(.easy)
+                    modeButton(.medium)
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: Space.unit * 3) {
+                    modeButton(.hard)
+                    dailyButton
+                    Spacer(minLength: 0)
+                }
+            }
         }
+    }
+
+    private func modeButton(_ difficulty: MinesDifficulty) -> some View {
+        let selected = !showingDaily && model.file.minesDifficulty == difficulty
+        return Button(difficulty.rawValue.capitalized) { choose(difficulty) }
+            .buttonStyle(WordButtonStyle(color: selected ? Ink.primary : Ink.tertiary))
+    }
+
+    private var dailyButton: some View {
+        Button("Daily") { chooseDaily() }
+            .buttonStyle(WordButtonStyle(color: showingDaily ? Ink.primary : Ink.tertiary))
     }
 
     /// A lost board stays up until the player asks for the result, so they

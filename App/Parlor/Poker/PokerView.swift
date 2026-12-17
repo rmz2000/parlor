@@ -12,6 +12,7 @@ import SwiftUI
 struct PokerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     let names: Namespace.ID
     let onBack: () -> Void
 
@@ -276,8 +277,11 @@ struct PokerView: View {
                                                      font: Typeface.title()))
                     }
                 }
-                Button("Back", action: onBack)
-                    .buttonStyle(WordButtonStyle(color: Ink.secondary))
+                // Back makes room for the raise amounts at large text sizes.
+                if !(showingRaises && typeSize.isAccessibilitySize) {
+                    Button("Back", action: onBack)
+                        .buttonStyle(WordButtonStyle(color: Ink.secondary))
+                }
             } else {
                 if controlsPhase != .finished, table.nextHandBlinds != table.blinds || table.handNumber == 0 {
                     let next = table.nextHandBlinds
@@ -300,8 +304,9 @@ struct PokerView: View {
                 }
             }
         }
-        // A fixed height, so the table above never shifts as buttons change.
-        .frame(height: 150, alignment: .bottom)
+        // A steady height, so the table above doesn't shift as buttons
+        // change. It grows only when large text needs more.
+        .frame(minHeight: 150, alignment: .bottom)
         .opacity(busy ? 0.4 : 1)
         .allowsHitTesting(!busy)
         .animation(Motion.interface, value: busy)
