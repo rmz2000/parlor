@@ -18,7 +18,7 @@ struct PokerView: View {
 
     @State private var display: PokerDisplay?
     @State private var busy = false
-    @State private var showingRaises = false
+    @State private var raises = RaisePicker()
     /// An action that would put all your chips in, waiting for a second tap.
     @State private var confirming: PokerTable.Action?
     @State private var flash = false
@@ -260,7 +260,7 @@ struct PokerView: View {
                     withAnimation(Motion.interface) { confirming = nil }
                 }
             } else if controlsPhase == .playerTurn, let options = table.options {
-                if showingRaises && options.canRaise {
+                if raises.isOpen && options.canRaise {
                     raiseRow(table: table, options: options)
                 }
                 HStack {
@@ -278,16 +278,15 @@ struct PokerView: View {
                     Spacer()
                     if options.canRaise {
                         Button(options.canCheck ? "Bet" : "Raise") {
-                            Haptics.shared.tick()
-                            Sounds.shared.play(.tap)
-                            withAnimation(Motion.interface) { showingRaises.toggle() }
+                            tapRaise(options: options)
                         }
-                        .buttonStyle(WordButtonStyle(color: showingRaises ? Ink.primary : Ink.secondary,
+                        // Lights up once a size is picked and a tap will place it.
+                        .buttonStyle(WordButtonStyle(color: raises.selected != nil ? Ink.primary : Ink.secondary,
                                                      font: Typeface.title()))
                     }
                 }
                 // Back makes room for the raise amounts at large text sizes.
-                if !(showingRaises && (typeSize.isAccessibilitySize || compact)) {
+                if !(raises.isOpen && (typeSize.isAccessibilitySize || compact)) {
                     Button("Back", action: onBack)
                         .buttonStyle(WordButtonStyle(color: Ink.secondary))
                         .tapReach(.down)
@@ -323,7 +322,8 @@ struct PokerView: View {
         .animation(Motion.interface, value: busy)
     }
 
-    /// Raise sizes as words with their amounts: tap one to raise.
+    /// Raise sizes as words with their amounts. Tap one to pick it; Bet or
+    /// Raise places it.
     private func raiseRow(table: PokerTable, options: PokerTable.Options) -> some View {
         let toCall = options.callAmount
         let potRaise = table.currentBet + table.pot + toCall
@@ -339,15 +339,20 @@ struct PokerView: View {
 
         return HStack(spacing: Space.unit * 3) {
             ForEach(sizes) { size in
+                let selected = raises.selected == size.amount
                 Button {
-                    act(size.amount == options.maximumRaiseTo ? .allIn : .raise(to: size.amount))
+                    Haptics.shared.tick()
+                    Sounds.shared.play(.chips)
+                    withAnimation(Motion.interface) { raises.tapSize(size.amount) }
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(size.label).font(Typeface.caption()).foregroundStyle(Ink.secondary)
-                        Text(ParlorFormat.chips(size.amount)).font(Typeface.number(17))
+                        Text(size.label).font(Typeface.caption())
+                            .foregroundStyle(selected ? Ink.primary : Ink.secondary)
+                        Text(ParlorFormat.chips(size.amount)).font(Typeface.number(17, medium: selected))
                     }
                 }
-                .buttonStyle(WordButtonStyle())
+                .buttonStyle(WordButtonStyle(color: selected ? Ink.primary : Ink.secondary))
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Spacer()
         }
@@ -413,7 +418,7 @@ struct PokerView: View {
         model.file.poker = table
         model.save()
         isNewBest = false
-        showingRaises = false
+        raises.close()
         display = PokerDisplay(table)
         controlsPhase = table.phase
         withAnimation(Motion.handOff(reduceMotion: reduceMotion)) { showingSummary = false }
@@ -423,17 +428,28 @@ struct PokerView: View {
         run { table in try table.startHand() }
     }
 
+    private func tapRaise(options: PokerTable.Options) {
+        var next = raises
+        guard let amount = next.tapRaise() else {
+            Haptics.shared.tick()
+            Sounds.shared.play(.tap)
+            withAnimation(Motion.interface) { raises = next }
+            return
+        }
+        act(amount == options.maximumRaiseTo ? .allIn : .raise(to: amount))
+    }
+
     private func act(_ action: PokerTable.Action, confirmed: Bool = false) {
         if !confirmed, table?.commitsAllChips(action) == true {
             Haptics.shared.tick()
             Sounds.shared.play(.tap)
             withAnimation(Motion.interface) {
-                showingRaises = false
+                raises.close()
                 confirming = action
             }
             return
         }
-        withAnimation(Motion.interface) { showingRaises = false }
+        withAnimation(Motion.interface) { raises.close() }
         run { table in try table.act(action) }
     }
 
