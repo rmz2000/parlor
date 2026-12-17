@@ -123,6 +123,12 @@ public struct MinesGame: Codable, Sendable {
         cells[grid.index(of: position)]
     }
 
+    /// True on the daily board until its start cell has been opened. The
+    /// mines are already placed, so any other first move could end the day.
+    private var isWaitingForStart: Bool {
+        startHint != nil && status == .ready
+    }
+
     public var isFinished: Bool {
         switch status {
         case .won, .lost: true
@@ -172,6 +178,7 @@ public struct MinesGame: Codable, Sendable {
     @discardableResult
     public mutating func open(_ position: Position, at now: Date = Date()) -> MoveResult {
         guard !isFinished, grid.contains(position) else { return .nothing }
+        guard !isWaitingForStart || position == startHint else { return .nothing }
         resume(at: now)  // A move means the player is back.
         let index = grid.index(of: position)
 
@@ -204,6 +211,7 @@ public struct MinesGame: Codable, Sendable {
         let index = grid.index(of: position)
         switch cells[index].state {
         case .covered:
+            guard !isWaitingForStart else { return false }
             cells[index].state = .flagged
         case .flagged:
             cells[index].state = .covered

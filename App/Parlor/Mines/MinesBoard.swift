@@ -68,7 +68,8 @@ struct MinesBoard: View {
                 }
         )
         .accessibilityElement()
-        .accessibilityLabel(accessibilityText(for: cell, exploded: exploded))
+        .accessibilityLabel(game.status == .ready && game.startHint == position && cell.state == .covered
+            ? "Covered, start here" : accessibilityText(for: cell, exploded: exploded))
         .accessibilityAddTraits(.isButton)
     }
 

@@ -103,6 +103,57 @@ struct MinesDailyTests {
         #expect(result.openedCount > 1)
     }
 
+    @Test("Until the start cell is opened, no other cell can be")
+    func firstOpenMustBeTheStartCell() throws {
+        let fresh = MinesGame.daily(for: date("2026-12-16T12:00:00Z"), calendar: calendar)
+        let start = try #require(fresh.startHint)
+        for position in fresh.grid.allPositions where position != start {
+            var game = fresh
+            let result = game.open(position, at: Date())
+            #expect(result.isEmpty)
+            #expect(game.status == .ready)
+            #expect(game.startedAt == nil)
+            #expect(game.cells == fresh.cells)
+        }
+    }
+
+    @Test("Flags can't be placed until the start cell is opened")
+    func noFlagsBeforeTheStart() throws {
+        var game = MinesGame.daily(for: date("2026-12-16T12:00:00Z"), calendar: calendar)
+        let start = try #require(game.startHint)
+        let corner = Position(row: 0, column: 0)
+        let flaggedStart = game.toggleFlag(start)
+        let flaggedCorner = game.toggleFlag(corner)
+        #expect(!flaggedStart)
+        #expect(!flaggedCorner)
+        #expect(game.flagCount == 0)
+
+        game.open(start, at: Date())
+        let covered = try #require(game.grid.allPositions.first { game[$0].state == .covered })
+        let flaggedAfter = game.toggleFlag(covered)
+        #expect(flaggedAfter)
+    }
+
+    @Test("A flag left on the start cell by an older version can be removed")
+    func olderSaveWithAFlaggedStartCell() throws {
+        let fresh = MinesGame.daily(for: date("2026-12-16T12:00:00Z"), calendar: calendar)
+        let start = try #require(fresh.startHint)
+        var json = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(fresh)) as? [String: Any])
+        var cells = try #require(json["cells"] as? [[String: Any]])
+        cells[fresh.grid.index(of: start)]["state"] = "flagged"
+        json["cells"] = cells
+        var game = try JSONDecoder().decode(
+            MinesGame.self, from: JSONSerialization.data(withJSONObject: json))
+
+        #expect(game[start].state == .flagged)
+        let unflagged = game.toggleFlag(start)
+        #expect(unflagged)
+        #expect(game[start].state == .covered)
+        let result = game.open(start, at: Date())
+        #expect(result.openedCount > 1)
+    }
+
     @Test("The daily board doesn't change between app runs")
     func stableAcrossRuns() {
         // Locks today's layout. If this fails, a code change would give
