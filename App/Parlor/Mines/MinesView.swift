@@ -167,6 +167,10 @@ struct MinesView: View {
                     Text("Red is the mine you hit. The dots are the rest.")
                         .font(Typeface.caption())
                         .foregroundStyle(Ink.secondary)
+                } else if showingDaily, game.status == .ready, currentGame != nil {
+                    Text("Start on the circle")
+                        .font(Typeface.caption())
+                        .foregroundStyle(Ink.secondary)
                 } else if showsFlagHint {
                     Text("Hold to flag")
                         .font(Typeface.caption())
@@ -176,8 +180,7 @@ struct MinesView: View {
             }
             .animation(Motion.interface, value: showsFlagHint)
             Spacer()
-            if game.isFinished, showingDaily,
-               let text = DailyShare.text(for: game, stats: model.file.stats) {
+            if game.isFinished, showingDaily, let text = DailyShare.text(for: game) {
                 ShareLink(item: text) {
                     Text("Share").font(Typeface.caption())
                 }
@@ -239,7 +242,7 @@ struct MinesView: View {
             modes
         } primary: {
             if showingDaily {
-                if let text = DailyShare.text(for: game, stats: model.file.stats) {
+                if let text = DailyShare.text(for: game) {
                     ShareLink(item: text) {
                         Text("Share").font(Typeface.title())
                     }
@@ -252,7 +255,8 @@ struct MinesView: View {
     }
 
     /// A win leads with the time; a loss with how much of the board was
-    /// cleared. The daily keeps its own record: the streak.
+    /// cleared. The daily ends by saying you're done: no streak, nothing
+    /// to keep up.
     private var summary: RunSummary {
         let stats = model.file.stats
         let time = game.elapsed(at: game.finishedAt ?? Date())
@@ -264,23 +268,18 @@ struct MinesView: View {
 
         var rows: [RunSummary.Row] = [.init(label: "Board", value: board)]
         if showingDaily {
-            let streak = stats.daily.streak(today: Date())
-            if streak >= 2 { rows.append(.init(label: "Streak", value: "\(streak) days", isEmphasized: won)) }
-            if stats.daily.bestStreak >= 2 { rows.append(.init(label: "Best streak", value: "\(stats.daily.bestStreak) days")) }
+            rows.append(.init(label: "Next board", value: "Tomorrow"))
         } else if let difficulty = game.difficulty {
             let record = stats.mines(difficulty)
             if !won, let bestTime = record.bestTime {
                 rows.append(.init(label: "Best time", value: ParlorFormat.duration(bestTime)))
-            }
-            if won && record.currentStreak >= 2 {
-                rows.append(.init(label: "Streak", value: "\(record.currentStreak) wins", isEmphasized: true))
             }
             rows.append(.init(label: "Won", value: "\(record.won) of \(record.played)"))
         }
 
         if won {
             let comparison = best ?? .first
-            let subline = showingDaily ? "Solved"
+            let subline = showingDaily ? "Done for today."
                 : comparison.words(first: "First clear") { ParlorFormat.duration($0) }
             return RunSummary(caption: "Cleared · \(name)",
                               headline: ParlorFormat.duration(time),
@@ -291,7 +290,8 @@ struct MinesView: View {
         let cleared = Int((game.clearedFraction * 100).rounded(.down))
         return RunSummary(caption: "Mine hit · \(name)",
                           headline: "\(cleared)%",
-                          subline: "cleared in \(ParlorFormat.duration(time))",
+                          subline: showingDaily ? "cleared. Done for today."
+                              : "cleared in \(ParlorFormat.duration(time))",
                           rows: rows)
     }
 

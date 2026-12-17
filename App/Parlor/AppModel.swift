@@ -52,6 +52,17 @@ final class AppModel {
         try? store?.save(file)
     }
 
+    /// Where today's daily board stands.
+    func today(now: Date = Date()) -> Today {
+        Today(stats: file.stats, board: file.dailyMines, now: now)
+    }
+
+    /// The text to share for today, once it's finished.
+    func todayShareText(now: Date = Date()) -> String? {
+        guard let board = file.dailyMines, board.dailyID == MinesGame.dailyID(for: now) else { return nil }
+        return DailyShare.text(for: board)
+    }
+
     /// The quiet line under a game in the launcher.
     func launcherLine(for game: GameKind, now: Date = Date()) -> String? {
         switch game {

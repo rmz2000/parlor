@@ -331,16 +331,25 @@ public struct MinesGame: Codable, Sendable {
 
 extension MinesGame {
 
+    /// Daily boards are dated in the Gregorian calendar, in the player's own
+    /// time zone. The phone's calendar setting must not come into it, or a
+    /// phone set to the Buddhist or Hebrew calendar would get a different board.
+    public static var dailyCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
+
     /// The date key for a daily board, like "2026-12-16", in the player's
     /// own calendar day.
-    public static func dailyID(for date: Date, calendar: Calendar = .current) -> String {
+    public static func dailyID(for date: Date, calendar: Calendar = MinesGame.dailyCalendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     /// Today's board: the same layout for everyone on the same date,
     /// Medium size, solvable without guessing, starting from `startHint`.
-    public static func daily(for date: Date = Date(), calendar: Calendar = .current) -> MinesGame {
+    public static func daily(for date: Date = Date(), calendar: Calendar = MinesGame.dailyCalendar) -> MinesGame {
         let id = dailyID(for: date, calendar: calendar)
         let difficulty = MinesDifficulty.medium
         let start = Position(row: difficulty.rows / 2, column: difficulty.columns / 2)

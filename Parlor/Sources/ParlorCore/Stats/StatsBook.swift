@@ -31,7 +31,7 @@ public struct StatsBook: Codable, Sendable, Equatable {
 
         /// Days in a row solved, ending today, or yesterday if today's
         /// board hasn't been played yet (so the streak isn't lost at midnight).
-        public func streak(today: Date, calendar: Calendar = .current) -> Int {
+        public func streak(today: Date, calendar: Calendar = MinesGame.dailyCalendar) -> Int {
             var day = today
             if results[MinesGame.dailyID(for: day, calendar: calendar)] == nil {
                 day = calendar.date(byAdding: .day, value: -1, to: day)!

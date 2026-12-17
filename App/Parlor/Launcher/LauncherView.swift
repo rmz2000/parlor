@@ -6,6 +6,7 @@ struct LauncherView: View {
     @Environment(AppModel.self) private var model
     let names: Namespace.ID
     let onOpen: (GameKind) -> Void
+    let onOpenToday: () -> Void
 
     @AppStorage("hapticsOn") private var hapticsOn = true
     @AppStorage("soundOn") private var soundOn = true
@@ -14,16 +15,80 @@ struct LauncherView: View {
         // Refreshes the lines every minute, for the daily board changing
         // at midnight.
         TimelineView(.everyMinute) { context in
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: Space.section)
-                ForEach(GameKind.allCases) { game in
-                    row(for: game, now: context.date)
+            // Sits low on the screen when it fits, and scrolls when it
+            // doesn't: a small phone, or large text.
+            GeometryReader { area in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Spacer(minLength: Space.unit * 2)
+                        today(now: context.date)
+                            .padding(.bottom, Space.unit * 2)
+                        ForEach(GameKind.allCases) { game in
+                            row(for: game, now: context.date)
+                        }
+                        footer
+                            .padding(.top, Space.section / 2)
+                    }
+                    .padding(.horizontal, Space.margin)
+                    .padding(.bottom, Space.unit)
+                    .frame(minHeight: area.size.height, alignment: .bottom)
                 }
-                footer
-                    .padding(.top, Space.section / 2)
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
             }
-            .padding(.horizontal, Space.margin)
-            .padding(.bottom, Space.unit)
+        }
+    }
+
+    /// Today's challenge, above the games. The dot is hollow until it's
+    /// done and solid afterwards.
+    private func today(now: Date) -> some View {
+        let state = model.today(now: now)
+        return HStack(alignment: .center, spacing: 0) {
+            Button {
+                Haptics.shared.light()
+                Sounds.shared.play(.tap)
+                onOpenToday()
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Today")
+                        .font(Typeface.caption())
+                        .foregroundStyle(Ink.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Circle()
+                            .fill(state.isDone ? Ink.primary : .clear)
+                            .overlay { Circle().strokeBorder(Ink.primary, lineWidth: 1) }
+                            .frame(width: 11, height: 11)
+                        Text("Mines challenge")
+                            .font(Typeface.title())
+                            .foregroundStyle(Ink.primary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Text(state.line)
+                        .font(Typeface.number(13))
+                        .foregroundStyle(Ink.secondary)
+                        .contentTransition(.numericText())
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Space.unit * 2)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            if state.isDone, let text = model.todayShareText(now: now) {
+                ShareLink(item: text) {
+                    Text("Share")
+                        .font(Typeface.body())
+                        .foregroundStyle(Ink.primary)
+                        .frame(minWidth: 60, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .padding(.trailing, Space.unit)
+            }
+        }
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Ink.line, lineWidth: 1)
         }
     }
 

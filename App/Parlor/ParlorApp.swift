@@ -31,6 +31,9 @@ struct ParlorApp: App {
 struct RootView: View {
     @State private var open: GameKind?
     @Namespace private var names
+    @Environment(AppModel.self) private var model
+    /// Mines has two ways in: its own row, and Today.
+    @AppStorage("minesShowingDaily") private var minesShowingDaily = false
 
     var body: some View {
         ZStack {
@@ -38,7 +41,11 @@ struct RootView: View {
             switch open {
             case nil:
                 LauncherView(names: names) { game in
+                    if game == .mines { minesShowingDaily = false }
                     withAnimation(Motion.interface) { open = game }
+                } onOpenToday: {
+                    minesShowingDaily = true
+                    withAnimation(Motion.interface) { open = .mines }
                 }
                 .transition(.opacity)
             case .mines:

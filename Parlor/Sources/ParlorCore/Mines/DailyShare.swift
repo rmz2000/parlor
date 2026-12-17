@@ -4,23 +4,21 @@ import Foundation
 ///
 /// Everyone plays the same board each day, so the result must not give
 /// anything away: no mine positions, no board picture. It shows how much
-/// of the board you cleared as a bar of ten squares, and your time or
-/// "Missed". Plain black and white squares (■ □), not emoji, to match the
-/// design.
+/// of the board you cleared as a bar of ten squares, and your time if you
+/// solved it. Plain black and white squares (■ □), not emoji, to match the
+/// design. No streaks: a result is only about today.
 ///
-///     Parlor Mines · Dec 16
-///     ■■■■■■■■■■ 2:05
-///     3-day streak
+///     Parlor · Today
+///     Mines, Dec 16
+///     ■■■■■■■■■■
+///     Solved in 2:05
 public enum DailyShare {
 
-    /// The first word of the first line. The app's name is still a
-    /// working title, so it lives in one place.
-    public static let title = "Parlor Mines"
+    public static let title = "Parlor · Today"
 
     /// The share text, or nil if `game` isn't a finished daily board.
     public static func text(
         for game: MinesGame,
-        stats: StatsBook,
         link: URL? = nil,
         locale: Locale = .current
     ) -> String? {
@@ -28,16 +26,15 @@ public enum DailyShare {
               let date = StatsBook.date(fromDailyID: dailyID, calendar: utcCalendar)
         else { return nil }
 
-        var lines = ["\(title) · \(shortDate(date, locale: locale))"]
-
         let won = game.status == .won
-        let result = won ? ParlorFormat.duration(game.elapsed(at: game.finishedAt ?? Date())) : "Missed"
-        lines.append("\(bar(cleared: won ? 1 : clearedFraction(game))) \(result)")
-
-        let streak = stats.daily.streak(today: date, calendar: utcCalendar)
-        if streak >= 2 {
-            lines.append("\(streak)-day streak")
-        }
+        let fraction = won ? 1 : clearedFraction(game)
+        var lines = [
+            title,
+            "Mines, \(shortDate(date, locale: locale))",
+            bar(cleared: fraction),
+            won ? "Solved in \(ParlorFormat.duration(game.elapsed(at: game.finishedAt ?? Date())))"
+                : "\(Int((fraction * 100).rounded(.down)))% cleared",
+        ]
         if let link {
             lines.append(link.absoluteString)
         }

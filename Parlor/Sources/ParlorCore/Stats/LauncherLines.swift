@@ -48,7 +48,7 @@ public enum LauncherLine {
         difficulty: MinesDifficulty,
         daily: MinesGame? = nil,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = MinesGame.dailyCalendar
     ) -> String {
         var parts: [String] = []
 

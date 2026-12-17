@@ -39,49 +39,45 @@ struct DailyShareTests {
     @Test("A solved board shares a full bar and the time")
     func solvedText() throws {
         let game = solved("2026-12-16", seconds: 125)
-        var stats = StatsBook()
-        stats.recordMines(game)
-        let text = try #require(DailyShare.text(for: game, stats: stats, locale: english))
-        #expect(text == "Parlor Mines · Dec 16\n■■■■■■■■■■ 2:05")
+        let text = try #require(DailyShare.text(for: game, locale: english))
+        #expect(text == "Parlor · Today\nMines, Dec 16\n■■■■■■■■■■\nSolved in 2:05")
     }
 
     @Test("A missed board shows how much was cleared, and no time")
     func missedText() throws {
         // On 2026-12-16 the opening cascade clears 41 of 116 safe cells: 3 tenths.
         let game = missed("2026-12-16")
-        var stats = StatsBook()
-        stats.recordMines(game)
-        let text = try #require(DailyShare.text(for: game, stats: stats, locale: english))
-        #expect(text == "Parlor Mines · Dec 16\n■■■□□□□□□□ Missed")
+        let text = try #require(DailyShare.text(for: game, locale: english))
+        let lines = text.split(separator: "\n")
+        #expect(lines.prefix(3) == ["Parlor · Today", "Mines, Dec 16", "■■■□□□□□□□"])
+        #expect(lines.last?.hasSuffix("% cleared") == true)
+        #expect(!text.contains("Solved"))
     }
 
-    @Test("A streak of two or more days is added")
-    func streakLine() throws {
-        var stats = StatsBook()
-        stats.recordMines(solved("2026-12-15", seconds: 80))
+    @Test("A share never mentions a streak, however many days in a row")
+    func noStreak() throws {
         let today = solved("2026-12-16", seconds: 95)
-        stats.recordMines(today)
-        let text = try #require(DailyShare.text(for: today, stats: stats, locale: english))
-        #expect(text == "Parlor Mines · Dec 16\n■■■■■■■■■■ 1:35\n2-day streak")
+        let text = try #require(DailyShare.text(for: today, locale: english))
+        #expect(!text.lowercased().contains("streak"))
     }
 
     @Test("A link goes on the last line")
     func link() throws {
         let game = solved("2026-12-16", seconds: 60)
         let url = URL(string: "https://example.com/parlor")!
-        let text = try #require(DailyShare.text(for: game, stats: StatsBook(), link: url, locale: english))
+        let text = try #require(DailyShare.text(for: game, link: url, locale: english))
         #expect(text.hasSuffix("\nhttps://example.com/parlor"))
     }
 
     @Test("Nothing to share for unfinished or non-daily boards")
     func nothingToShare() {
         let fresh = MinesGame.daily(for: day("2026-12-16"), calendar: utc)
-        #expect(DailyShare.text(for: fresh, stats: StatsBook(), locale: english) == nil)
+        #expect(DailyShare.text(for: fresh, locale: english) == nil)
 
         var normal = MinesGame(difficulty: .easy, seed: 1)
         normal.open(Position(row: 0, column: 0), at: t0)
         normal.open(normal.minePositions[0], at: t0)
-        #expect(DailyShare.text(for: normal, stats: StatsBook(), locale: english) == nil)
+        #expect(DailyShare.text(for: normal, locale: english) == nil)
     }
 
     @Test("Bars fill one square per full tenth", arguments: [
@@ -95,8 +91,8 @@ struct DailyShareTests {
     @Test("Shares give nothing away about the board")
     func spoilerFree() throws {
         // Two different days, same outcome and time: identical apart from the date.
-        let a = try #require(DailyShare.text(for: solved("2026-12-16", seconds: 70), stats: StatsBook(), locale: english))
-        let b = try #require(DailyShare.text(for: solved("2026-12-17", seconds: 70), stats: StatsBook(), locale: english))
-        #expect(a.split(separator: "\n").dropFirst() == b.split(separator: "\n").dropFirst())
+        let a = try #require(DailyShare.text(for: solved("2026-12-16", seconds: 70), locale: english))
+        let b = try #require(DailyShare.text(for: solved("2026-12-17", seconds: 70), locale: english))
+        #expect(a.split(separator: "\n").dropFirst(2) == b.split(separator: "\n").dropFirst(2))
     }
 }
