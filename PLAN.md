@@ -289,7 +289,13 @@ The full spec is in **[DESIGN.md](DESIGN.md)**. The short version:
   - **Scoring:** only the island scores (1,000 from below, 100 glancing). Bumpers and the side pills bounce the ball but award nothing; a typical hop off a side pill is about 40 pt.
   - **Unchanged:** gravity, bumper and island kicks. The flippers are longer and swing a little slower.
   - **Checked in the simulator** with a temporary probe on the final code: 124 spawns (all hit a bumper first), 8 full games, no duplicate balls, escapes or stuck balls. Not yet run on a real iPhone.
-- **Toolchain:** Xcode 27.3 is installed. `swift test` in `Parlor/` runs all 180 tests. The command line still points at the old tools, so run `sudo xcode-select -s /Applications/Xcode.app` once, or set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The old workaround script is removed.
+- **2026-12-17: Five bugs from the audit fixed.**
+  - Mines and Solitaire clocks pause while the player is away from the game or the app.
+  - Mines keeps a game in progress per difficulty, so switching is no longer a loss.
+  - Solitaire keeps separate records for Draw 1 and Draw 3. Older records count as Draw 1.
+  - The home screen says "Daily in progress" once today's board is started.
+  - The Pinball island hitbox uses the measured size for iPhone 18 Pro (94.7 x 36.7 pt). Other models still use 125 x 37 until measured; see `DeviceCutout.measuredIslands`.
+- **Toolchain:** Xcode 27.3 is installed. `swift test` in `Parlor/` runs all 199 tests. The command line still points at the old tools, so run `sudo xcode-select -s /Applications/Xcode.app` once, or set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The old workaround script is removed.
 
 ## 11. Open decisions
 
