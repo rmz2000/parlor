@@ -28,6 +28,8 @@ public struct SaveFile: Codable, Sendable {
     /// The Poker tournament in progress, or the last one, finished.
     public var poker: PokerTable?
     public var solitaire: SolitaireGame?
+    /// The Pinball game left half played, if any.
+    public var pinball: PinballGame?
 
     /// Game slots that couldn't be read on load, like ["poker"]. Not saved.
     public private(set) var droppedSlots: [String] = []
@@ -59,7 +61,7 @@ public struct SaveFile: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case version, stats, minesDifficulty
-        case mines, parkedMines, dailyMines, blackjack, poker, solitaire
+        case mines, parkedMines, dailyMines, blackjack, poker, solitaire, pinball
     }
 
     enum LoadError: Error, Equatable {
@@ -81,6 +83,7 @@ public struct SaveFile: Codable, Sendable {
         blackjack = decodeSlot(BlackjackGame.self, .blackjack, from: container)
         poker = decodeSlot(PokerTable.self, .poker, from: container)
         solitaire = decodeSlot(SolitaireGame.self, .solitaire, from: container)
+        pinball = decodeSlot(PinballGame.self, .pinball, from: container)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -96,6 +99,7 @@ public struct SaveFile: Codable, Sendable {
         try container.encodeIfPresent(blackjack, forKey: .blackjack)
         try container.encodeIfPresent(poker, forKey: .poker)
         try container.encodeIfPresent(solitaire, forKey: .solitaire)
+        try container.encodeIfPresent(pinball, forKey: .pinball)
     }
 
     private mutating func decodeSlot<T: Decodable>(

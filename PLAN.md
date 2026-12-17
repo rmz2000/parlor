@@ -297,7 +297,8 @@ The full spec is in **[DESIGN.md](DESIGN.md)**. The short version:
   - The Pinball island hitbox uses the measured size for iPhone 18 Pro (94.7 x 36.7 pt). Other models still use 125 x 37 until measured; see `DeviceCutout.measuredIslands`.
 - **Sound (17 Dec 2026):** 22 short sounds, synthesised by `tools/make_sounds.py` and played by `Design/Sounds.swift` beside the existing haptics. Ambient audio session (silent switch mutes it, music keeps playing), "Sound on/off" on the launcher. Losing a hand is silent. Run the script to change a sound; open `tools/listen.html` to hear them.
 - **App icon (17 Dec 2026):** the white dot on black from DESIGN.md, with dark and tinted versions. Drawn by `tools/make_icon.py`. No Paper alternate yet, since the app has no Paper theme.
-- **Toolchain:** Xcode 27.3 is installed. `swift test` in `Parlor/` runs all 199 tests. The command line still points at the old tools, so run `sudo xcode-select -s /Applications/Xcode.app` once, or set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The old workaround script is removed.
+- **Pinball resumes (17 Dec 2026):** leaving a game (Back, switching apps, force quit) saves score, ball number and the ball's position and speed. It comes back frozen with "Tap to resume".
+- **Toolchain:** Xcode 27.3 is installed. `swift test` in `Parlor/` runs all 203 tests. The command line still points at the old tools, so run `sudo xcode-select -s /Applications/Xcode.app` once, or set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The old workaround script is removed.
 
 ## 11. Open decisions
 

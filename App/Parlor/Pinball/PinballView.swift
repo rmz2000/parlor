@@ -13,6 +13,7 @@ import SwiftUI
 struct PinballView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     let names: Namespace.ID
     let onBack: () -> Void
 
@@ -42,6 +43,11 @@ struct PinballView: View {
             }
             .onAppear { makeScene(proxy) }
         }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase != .active, let scene else { return }
+            scene.pause()
+            keep(scene)
+        }
         .background(Ink.ground)
         .inversionFlash(flash)
         .statusBarHidden(true)
@@ -54,9 +60,12 @@ struct PinballView: View {
         // Back and the first dot line up with the middle of the island.
         let line = max(scene.map { $0.cutout.frame.midY } ?? 30, 28)
         return ZStack {
+            if state.paused {
+                resumePrompt
+            }
             VStack {
                 HStack(alignment: .top) {
-                    Button(action: onBack) {
+                    Button(action: leave) {
                         Text("Back")
                             .frame(minWidth: 56, minHeight: 44, alignment: .leading)
                     }
@@ -82,6 +91,40 @@ struct PinballView: View {
             .padding(.horizontal, Space.margin + 4)
         }
         .ignoresSafeArea()
+    }
+
+    /// The whole table is the button, so the tap that resumes doesn't
+    /// also fire a flipper.
+    private var resumePrompt: some View {
+        Button {
+            Haptics.shared.light()
+            Sounds.shared.play(.tap)
+            scene?.resume()
+        } label: {
+            GeometryReader { area in
+                Text("Tap to resume")
+                    .font(Typeface.caption())
+                    .foregroundStyle(Ink.secondary)
+                    .position(x: area.size.width / 2, y: area.size.height * 0.7)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Resume")
+    }
+
+    private func leave() {
+        if let scene {
+            scene.pause()
+            keep(scene)
+        }
+        onBack()
+    }
+
+    /// Saves the game as it stands, or clears it if there's nothing to keep.
+    private func keep(_ scene: PinballScene) {
+        model.file.pinball = scene.snapshot()
+        model.save()
     }
 
     /// One dot per ball: white while you have it, grey once it's lost.
@@ -141,7 +184,8 @@ struct PinballView: View {
         let size = CGSize(width: proxy.size.width,
                           height: proxy.size.height + insets.top + insets.bottom)
         let cutout = DeviceCutout.detect(topInset: insets.top, screenWidth: size.width)
-        let made = PinballScene(size: size, state: state, cutout: cutout)
+        let made = PinballScene(size: size, state: state, cutout: cutout,
+                                resuming: model.file.pinball)
         made.onGameOver = { finishGame() }
         scene = made
     }
@@ -152,6 +196,7 @@ struct PinballView: View {
         let stats = model.file.stats.pinball
         best = .score(state.score, previousBest: stats.games > 0 ? stats.bestScore : nil)
         model.file.stats.recordPinball(score: state.score, gameID: state.gameID)
+        model.file.pinball = nil
         model.save()
         let gameID = state.gameID
         Task {

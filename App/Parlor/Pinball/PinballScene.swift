@@ -1,4 +1,5 @@
 import Observation
+import ParlorCore
 import SpriteKit
 import UIKit
 
@@ -12,6 +13,8 @@ final class PinballState {
     var ball = 1
     let balls = 3
     var phase: Phase = .ready
+    /// The table is frozen until the player taps to carry on.
+    var paused = false
     /// Shots that hit the island from below, for the 1,000.
     var islandShots = 0
     /// Identifies this game for stats, so it's recorded once.
@@ -97,10 +100,22 @@ final class PinballScene: SKScene {
     private var leftHeld = false
     private var rightHeld = false
     private var stillSince: TimeInterval?
+    /// A game to pick up where it was left, until the table is built.
+    private var saved: PinballGame?
+    /// How the ball was moving when the table froze.
+    private var frozenVelocity: CGVector?
 
-    init(size: CGSize, state: PinballState, cutout: DeviceCutout) {
+    init(size: CGSize, state: PinballState, cutout: DeviceCutout, resuming saved: PinballGame? = nil) {
         self.state = state
         self.cutout = cutout
+        self.saved = saved
+        if let saved {
+            state.score = saved.score
+            state.ball = min(max(saved.ball, 1), state.balls)
+            state.islandShots = saved.islandShots
+            state.gameID = saved.gameID
+            state.paused = true
+        }
         super.init(size: size)
         scaleMode = .resizeFill
         backgroundColor = .black
@@ -115,8 +130,82 @@ final class PinballScene: SKScene {
         physicsWorld.contactDelegate = self
         if children.isEmpty {
             build()
-            scheduleBall(after: Entrance.firstDelay)
+            if let saved {
+                self.saved = nil
+                restore(saved)
+            } else {
+                scheduleBall(after: Entrance.firstDelay)
+            }
         }
+    }
+
+    // MARK: Leaving and coming back
+
+    private func restore(_ game: PinballGame) {
+        // Physics is about to freeze, so put the flippers down by hand.
+        leftFlipper.zRotation = -Lower.rest
+        rightFlipper.zRotation = Lower.rest
+        if let motion = game.motion {
+            ball.position = CGPoint(x: motion.x, y: motion.y)
+            ball.alpha = 1
+            ball.setScale(1)
+            ball.isHidden = false
+            ball.physicsBody?.isDynamic = true
+            state.phase = .playing
+            frozenVelocity = CGVector(dx: motion.dx, dy: motion.dy)
+        } else {
+            scheduleBall(after: Entrance.nextDelay)
+        }
+        freeze()
+    }
+
+    private func freeze() {
+        state.paused = true
+        speed = 0
+        physicsWorld.speed = 0
+        leftTouches = []
+        rightTouches = []
+        leftHeld = false
+        rightHeld = false
+    }
+
+    /// Freezes the game where it is, for when the player leaves.
+    func pause() {
+        guard state.phase != .over, !state.paused else { return }
+        if state.phase == .playing {
+            frozenVelocity = ball.physicsBody?.velocity
+        }
+        freeze()
+    }
+
+    func resume() {
+        guard state.paused else { return }
+        state.paused = false
+        if let velocity = frozenVelocity {
+            ball.physicsBody?.velocity = velocity
+        }
+        frozenVelocity = nil
+        stillSince = nil
+        speed = 1
+        physicsWorld.speed = 1
+        isPaused = false
+    }
+
+    /// The game as it stands, to save. Nil if there's nothing to come back
+    /// to: it's over, or the first ball hasn't dropped yet.
+    func snapshot() -> PinballGame? {
+        guard state.phase != .over else { return nil }
+        var motion: PinballGame.Motion?
+        if state.phase == .playing, let body = ball.physicsBody {
+            let velocity = frozenVelocity ?? body.velocity
+            let values = [ball.position.x, ball.position.y, velocity.dx, velocity.dy].map(Double.init)
+            if values.allSatisfy(\.isFinite) {
+                motion = .init(x: values[0], y: values[1], dx: values[2], dy: values[3])
+            }
+        }
+        guard motion != nil || state.ball > 1 || state.score > 0 else { return nil }
+        return PinballGame(score: state.score, ball: state.ball, islandShots: state.islandShots,
+                           gameID: state.gameID, motion: motion)
     }
 
     // MARK: Building the table
@@ -462,6 +551,8 @@ final class PinballScene: SKScene {
     }
 
     override func update(_ currentTime: TimeInterval) {
+        guard !state.paused else { return }
+
         // Flippers swing up while held and fall back when released.
         leftFlipper.physicsBody?.angularVelocity = leftHeld ? 17 : -12
         rightFlipper.physicsBody?.angularVelocity = rightHeld ? -17 : 12
@@ -571,7 +662,7 @@ final class PinballScene: SKScene {
     // MARK: Touches
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard state.phase != .over else { return }
+        guard state.phase != .over, !state.paused else { return }
         for touch in touches {
             if touch.location(in: self).x < size.width / 2 {
                 leftTouches.insert(touch)

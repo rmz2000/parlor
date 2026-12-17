@@ -528,3 +528,40 @@ struct PinballStatsTests {
         #expect(loaded.solitaire == .init())
     }
 }
+
+@Suite struct PinballSaveTests {
+    private let game = PinballGame(score: 3_100, ball: 2, islandShots: 3, gameID: "abc",
+                                   motion: .init(x: 120.5, y: 600, dx: -84, dy: 210))
+
+    @Test func aGameInProgressSurvivesSaving() throws {
+        var file = SaveFile()
+        file.pinball = game
+        let loaded = try JSONDecoder().decode(SaveFile.self, from: JSONEncoder().encode(file))
+        #expect(loaded.pinball == game)
+    }
+
+    @Test func aGameBetweenBallsHasNoMotion() throws {
+        var file = SaveFile()
+        file.pinball = game
+        file.pinball?.motion = nil
+        let loaded = try JSONDecoder().decode(SaveFile.self, from: JSONEncoder().encode(file))
+        #expect(loaded.pinball?.ball == 2)
+        #expect(loaded.pinball?.motion == nil)
+    }
+
+    @Test func aSaveFromBeforePinballWasKeptStillLoads() throws {
+        let loaded = try JSONDecoder().decode(SaveFile.self, from: JSONEncoder().encode(SaveFile()))
+        #expect(loaded.pinball == nil)
+        #expect(loaded.droppedSlots.isEmpty)
+    }
+
+    @Test func anUnreadableGameIsDroppedAlone() throws {
+        var json = try #require(JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(SaveFile())) as? [String: Any])
+        json["pinball"] = ["score": "not a number"]
+        let loaded = try JSONDecoder().decode(SaveFile.self,
+                                              from: JSONSerialization.data(withJSONObject: json))
+        #expect(loaded.pinball == nil)
+        #expect(loaded.droppedSlots == ["pinball"])
+    }
+}
