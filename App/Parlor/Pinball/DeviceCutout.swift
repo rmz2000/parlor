@@ -1,13 +1,17 @@
 import CoreGraphics
+import Foundation
 
 /// Where the screen's cutout is, so Pinball can turn it into a bumper.
 ///
-/// iOS doesn't report the Dynamic Island's frame, so this works it out from
-/// the top safe-area inset, which differs by hardware: phones with a
+/// iOS doesn't report the Dynamic Island's frame. The kind of cutout comes
+/// from the top safe-area inset, which differs by hardware: phones with a
 /// Dynamic Island have an inset of about 59 points or more, notched phones
-/// about 44–50, and the rest less. The sizes are Apple's published
-/// geometry for those designs. They should be checked on each real iPhone
-/// model; tune them here.
+/// about 44–50, and the rest less.
+///
+/// The island itself isn't the same size on every model. Models that have
+/// been measured are listed in `measuredIslands`; others get the size of
+/// the original island. To add one, measure the black pill in a
+/// `simctl io screenshot --mask black` capture.
 struct DeviceCutout: Equatable {
     enum Kind: Equatable {
         /// The real Dynamic Island: the bumper sits exactly over it.
@@ -22,17 +26,35 @@ struct DeviceCutout: Equatable {
     /// In screen points, origin top left.
     let frame: CGRect
 
+    /// Island size and distance from the top, in points, by model identifier.
+    private static let measuredIslands: [String: (size: CGSize, top: CGFloat)] = [
+        "iPhone19,2": (CGSize(width: 94.7, height: 36.7), 14),  // iPhone 18 Pro
+    ]
+
+    /// Like "iPhone19,2". In the simulator, the model being simulated.
+    static var modelIdentifier: String {
+        if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] {
+            return simulated
+        }
+        var info = utsname()
+        uname(&info)
+        return withUnsafeBytes(of: &info.machine) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+    }
+
     /// - Parameters:
     ///   - topInset: The window's top safe-area inset.
     ///   - screenWidth: The screen's width in points.
-    static func detect(topInset: CGFloat, screenWidth: CGFloat) -> DeviceCutout {
+    ///   - model: The device's model identifier.
+    static func detect(topInset: CGFloat, screenWidth: CGFloat,
+                       model: String = modelIdentifier) -> DeviceCutout {
         let centreX = screenWidth / 2
         if topInset >= 58 {
-            // Dynamic Island: about 125 × 37 points, 11 points from the top.
-            let size = CGSize(width: 125, height: 37)
+            let island = measuredIslands[model] ?? (CGSize(width: 125, height: 37), 11)
             return DeviceCutout(kind: .dynamicIsland,
-                                frame: CGRect(x: centreX - size.width / 2, y: 11,
-                                              width: size.width, height: size.height))
+                                frame: CGRect(x: centreX - island.size.width / 2, y: island.top,
+                                              width: island.size.width, height: island.size.height))
         }
         if topInset >= 44 {
             // Notch: hangs from the top edge, about 162 × 32 points on recent models.
