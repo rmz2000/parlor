@@ -55,7 +55,8 @@ final class AppModel {
     /// The quiet line under a game in the launcher.
     func launcherLine(for game: GameKind, now: Date = Date()) -> String? {
         switch game {
-        case .mines: LauncherLine.mines(stats: file.stats, difficulty: file.minesDifficulty, now: now)
+        case .mines: LauncherLine.mines(stats: file.stats, difficulty: file.minesDifficulty,
+                                        daily: file.dailyMines, now: now)
         case .blackjack: LauncherLine.blackjack(stats: file.stats, game: file.blackjack)
         case .poker: LauncherLine.poker(stats: file.stats, table: file.poker)
         case .solitaire: LauncherLine.solitaire(stats: file.stats)

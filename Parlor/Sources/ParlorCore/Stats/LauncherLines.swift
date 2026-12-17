@@ -46,6 +46,7 @@ public enum LauncherLine {
     public static func mines(
         stats: StatsBook,
         difficulty: MinesDifficulty,
+        daily: MinesGame? = nil,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> String {
@@ -53,7 +54,9 @@ public enum LauncherLine {
 
         let todayID = MinesGame.dailyID(for: now, calendar: calendar)
         switch stats.daily.results[todayID] {
-        case nil: parts.append("Daily ready")
+        case nil:
+            let underWay = daily?.dailyID == todayID && daily?.status == .playing
+            parts.append(underWay ? "Daily in progress" : "Daily ready")
         case let result? where result.won: parts.append("Daily \(ParlorFormat.duration(result.time ?? 0))")
         case _?: parts.append("Daily missed")
         }

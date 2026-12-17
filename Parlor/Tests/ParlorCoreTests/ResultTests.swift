@@ -297,3 +297,34 @@ struct SolitaireModeStatsTests {
         #expect(LauncherLine.solitaire(stats: stats) == "Best 5:00 · Draw 3")
     }
 }
+
+@Suite("Home screen: today's daily")
+struct DailyLineTests {
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private func line(_ daily: MinesGame?) -> String {
+        LauncherLine.mines(stats: StatsBook(), difficulty: .easy, daily: daily, now: t0, calendar: calendar)
+    }
+
+    @Test("Ready until you open a cell, then in progress")
+    func states() {
+        var daily = MinesGame.daily(for: t0, calendar: calendar)
+        #expect(line(nil) == "Daily ready")
+        #expect(line(daily) == "Daily ready")
+        daily.open(daily.startHint!, at: t0)
+        #expect(daily.status == .playing)
+        #expect(line(daily) == "Daily in progress")
+    }
+
+    @Test("Yesterday's unfinished board doesn't count as today's")
+    func yesterday() {
+        var daily = MinesGame.daily(for: t0.addingTimeInterval(-86_400), calendar: calendar)
+        daily.open(daily.startHint!, at: t0)
+        #expect(line(daily) == "Daily ready")
+    }
+}
