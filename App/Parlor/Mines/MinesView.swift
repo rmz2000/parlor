@@ -25,6 +25,8 @@ struct MinesView: View {
     @State private var message: String?
     /// True while a board is being generated off the main thread.
     @State private var isGenerating = false
+    /// New was tapped on a board in progress, and is waiting to be confirmed.
+    @State private var confirmingNew = false
     /// Off for a moment after the screen opens, so the tap that opened
     /// Mines can't land on the board.
     @State private var acceptsInput = false
@@ -106,10 +108,20 @@ struct MinesView: View {
             .frame(maxWidth: .infinity)
             Spacer(minLength: Space.unit * 2)
             status
-            modes
+            if confirmingNew {
+                ConfirmRow(message: "Starting a new game will discard this one.", confirm: "New game") {
+                    confirmingNew = false
+                    newGame()
+                } cancel: {
+                    withAnimation(Motion.interface) { confirmingNew = false }
+                }
                 .padding(.top, Space.unit * 3)
-            actions
-                .padding(.top, Space.unit * 2)
+            } else {
+                modes
+                    .padding(.top, Space.unit * 3)
+                actions
+                    .padding(.top, Space.unit * 2)
+            }
         }
     }
 
@@ -208,7 +220,13 @@ struct MinesView: View {
                 }
                 .buttonStyle(WordButtonStyle(font: Typeface.title()))
             } else if !showingDaily && game.status != .ready {
-                Button(game.isFinished ? "Again" : "New") { newGame() }
+                Button(game.isFinished ? "Again" : "New") {
+                    if game.status == .playing {
+                        withAnimation(Motion.interface) { confirmingNew = true }
+                    } else {
+                        newGame()
+                    }
+                }
                     .buttonStyle(WordButtonStyle())
             }
         }
@@ -300,7 +318,7 @@ struct MinesView: View {
     // MARK: Playing
 
     private func open(_ position: Position) {
-        guard acceptsInput, !isGenerating, currentGame != nil else { return }
+        guard acceptsInput, !isGenerating, !confirmingNew, currentGame != nil else { return }
         if game.status == .ready && !game.isMinesPlaced {
             // The first tap places the mines, which for a no-guess board
             // can take a moment: do it off the main thread.

@@ -20,6 +20,19 @@ struct SolitaireView: View {
 
     @State private var dealing = false
     @State private var finishing = false
+    /// What to do once the player agrees to discard the game in progress.
+    @State private var pendingDeal: PendingDeal?
+
+    private enum PendingDeal: Equatable {
+        case new
+        case draw(three: Bool)
+    }
+
+    /// A game with moves in it that isn't finished: dealing again loses it.
+    private var hasProgress: Bool {
+        guard let game else { return false }
+        return game.status == .playing && game.moves > 0
+    }
     @State private var flash = false
     @State private var note: String?
     /// The card that shakes after an illegal tap.
@@ -278,7 +291,21 @@ struct SolitaireView: View {
         }
     }
 
-    private var controls: some View {
+    @ViewBuilder private var controls: some View {
+        if let pending = pendingDeal {
+            ConfirmRow(message: "Starting a new game will discard this one.", confirm: "New game") {
+                pendingDeal = nil
+                if case .draw(let three) = pending { drawThree = three }
+                newDeal()
+            } cancel: {
+                withAnimation(Motion.interface) { pendingDeal = nil }
+            }
+        } else {
+            playControls
+        }
+    }
+
+    private var playControls: some View {
         VStack(alignment: .leading, spacing: Space.unit * 2) {
             modes
             HStack {
@@ -297,7 +324,13 @@ struct SolitaireView: View {
                     Button("Finish", action: finish)
                         .buttonStyle(WordButtonStyle(font: Typeface.title()))
                 } else {
-                    Button("New", action: newDeal)
+                    Button("New") {
+                        if hasProgress {
+                            withAnimation(Motion.interface) { pendingDeal = .new }
+                        } else {
+                            newDeal()
+                        }
+                    }
                         .buttonStyle(WordButtonStyle(font: Typeface.title()))
                 }
             }
@@ -475,6 +508,10 @@ struct SolitaireView: View {
         Haptics.shared.tick()
         Sounds.shared.play(.tap)
         guard three != drawThree || game?.status == .won else { return }
+        if hasProgress {
+            withAnimation(Motion.interface) { pendingDeal = .draw(three: three) }
+            return
+        }
         drawThree = three
         newDeal()
     }

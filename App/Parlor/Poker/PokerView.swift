@@ -18,6 +18,8 @@ struct PokerView: View {
     @State private var display: PokerDisplay?
     @State private var busy = false
     @State private var showingRaises = false
+    /// An action that would put all your chips in, waiting for a second tap.
+    @State private var confirming: PokerTable.Action?
     @State private var flash = false
     /// What the controls show, updated only after a hand's steps finish.
     @State private var controlsPhase: PokerTable.Phase = .waiting
@@ -239,14 +241,26 @@ struct PokerView: View {
     @ViewBuilder
     private func controls(table: PokerTable) -> some View {
         VStack(alignment: .leading, spacing: Space.unit * 2) {
-            if controlsPhase == .playerTurn, let options = table.options {
+            if controlsPhase == .playerTurn, let action = confirming {
+                ConfirmRow(message: "This puts in all \(ParlorFormat.chips(table.player.stack)) of your chips.",
+                           confirm: "All in") {
+                    confirming = nil
+                    act(action, confirmed: true)
+                } cancel: {
+                    withAnimation(Motion.interface) { confirming = nil }
+                }
+            } else if controlsPhase == .playerTurn, let options = table.options {
                 if showingRaises && options.canRaise {
                     raiseRow(table: table, options: options)
                 }
                 HStack {
-                    Button("Fold") { act(.fold) }
-                        .buttonStyle(WordButtonStyle(color: Ink.secondary, font: Typeface.title()))
-                    Spacer()
+                    // Folding when checking is free only ever loses, so
+                    // it isn't offered then.
+                    if !options.canCheck {
+                        Button("Fold") { act(.fold) }
+                            .buttonStyle(WordButtonStyle(color: Ink.secondary, font: Typeface.title()))
+                        Spacer()
+                    }
                     Button(options.canCheck ? "Check" : "Call \(ParlorFormat.chips(options.callAmount))") {
                         act(options.canCheck ? .check : .call)
                     }
@@ -393,7 +407,16 @@ struct PokerView: View {
         run { table in try table.startHand() }
     }
 
-    private func act(_ action: PokerTable.Action) {
+    private func act(_ action: PokerTable.Action, confirmed: Bool = false) {
+        if !confirmed, table?.commitsAllChips(action) == true {
+            Haptics.shared.tick()
+            Sounds.shared.play(.tap)
+            withAnimation(Motion.interface) {
+                showingRaises = false
+                confirming = action
+            }
+            return
+        }
         withAnimation(Motion.interface) { showingRaises = false }
         run { table in try table.act(action) }
     }

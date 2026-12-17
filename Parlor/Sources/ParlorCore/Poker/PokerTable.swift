@@ -83,6 +83,19 @@ public struct PokerTable: Codable, Sendable {
         public let maximumRaiseTo: Int
     }
 
+    /// Whether `action` would put every chip the player has into the pot,
+    /// however it's phrased: All in itself, a call for their whole stack,
+    /// or a raise to the maximum.
+    public func commitsAllChips(_ action: Action) -> Bool {
+        guard let options else { return false }
+        switch action {
+        case .allIn: return true
+        case .call: return options.callAmount > 0 && options.callAmount >= player.stack
+        case .raise(let amount): return amount >= options.maximumRaiseTo
+        case .fold, .check: return false
+        }
+    }
+
     public struct Seat: Codable, Sendable, Identifiable, Equatable {
         public let id: Int
         public internal(set) var name: String

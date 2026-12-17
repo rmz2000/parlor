@@ -408,3 +408,56 @@ struct PokerSimulationTests {
         }
     }
 }
+
+@Suite struct AllInConfirmationTests {
+    /// A table waiting for the player to act.
+    private func tableOnPlayersTurn() throws -> PokerTable {
+        for seed in UInt64(1)...200 {
+            var table = PokerTable(seed: seed)
+            _ = try table.startHand()
+            if table.phase == .playerTurn, table.options?.canRaise == true { return table }
+        }
+        throw PokerTestSetupError()
+    }
+
+    @Test func allInAlwaysNeedsConfirming() throws {
+        #expect(try tableOnPlayersTurn().commitsAllChips(.allIn))
+    }
+
+    @Test func aRaiseToTheMaximumIsAllIn() throws {
+        let table = try tableOnPlayersTurn()
+        let options = try #require(table.options)
+        #expect(table.commitsAllChips(.raise(to: options.maximumRaiseTo)))
+    }
+
+    @Test func ordinaryBettingIsNotAllIn() throws {
+        let table = try tableOnPlayersTurn()
+        let options = try #require(table.options)
+        #expect(!table.commitsAllChips(.fold))
+        #expect(!table.commitsAllChips(.check))
+        if options.callAmount < table.player.stack {
+            #expect(!table.commitsAllChips(.call))
+        }
+        if options.minimumRaiseTo < options.maximumRaiseTo {
+            #expect(!table.commitsAllChips(.raise(to: options.minimumRaiseTo)))
+        }
+    }
+
+    @Test func aCallForTheWholeStackIsAllIn() throws {
+        // Stacks of exactly one big blind: calling it takes everything.
+        var config = PokerTable.Config()
+        config.startingStack = 20
+        var checked = false
+        for seed in UInt64(1)...400 where !checked {
+            var table = PokerTable(config: config, seed: seed)
+            _ = try table.startHand()
+            guard table.phase == .playerTurn, let options = table.options,
+                  options.callAmount > 0, options.callAmount >= table.player.stack else { continue }
+            #expect(table.commitsAllChips(.call))
+            checked = true
+        }
+        #expect(checked)
+    }
+}
+
+private struct PokerTestSetupError: Error {}
