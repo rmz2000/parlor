@@ -87,6 +87,11 @@ struct BlackjackView: View {
     private var table: some View {
         VStack(alignment: .leading, spacing: 0) {
             runLine
+                // Measured here, and in whole points. The player's row is framed
+                // to this width, so measuring the whole table would measure our
+                // own answer: it comes back a rounding error wider each time, and
+                // layout never settles.
+                .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.down) } action: { tableWidth = $0 }
                 .padding(.top, Space.unit * 2)
             Spacer(minLength: Space.unit * 2)
             dealer
@@ -97,7 +102,6 @@ struct BlackjackView: View {
             controls
                 .padding(.top, Space.unit * 2)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { tableWidth = $0 }
     }
 
     /// "Hand 7 · about 9 more" and how far up or down the run is, over a
