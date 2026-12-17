@@ -185,3 +185,62 @@ struct RecordedOnceTests {
         #expect(stats.poker.tournaments == 1)
     }
 }
+
+@Suite("Mines: switching difficulty")
+struct MinesSwitchingTests {
+
+    private func fileWithEasyUnderWay() -> SaveFile {
+        var file = SaveFile()
+        var game = MinesGame(difficulty: .easy, seed: 11)
+        game.open(Position(row: 4, column: 4), at: t0)
+        precondition(game.status == .playing)
+        file.mines = game
+        return file
+    }
+
+    @Test("A game in progress is kept, and comes back as it was")
+    func comesBack() {
+        var file = fileWithEasyUnderWay()
+        let cells = file.mines?.cells
+        file.switchMines(to: .hard, at: t0.addingTimeInterval(20))
+        #expect(file.minesDifficulty == .hard)
+        #expect(file.mines?.status == .ready)
+        #expect(file.mines?.difficulty == .hard)
+
+        file.switchMines(to: .easy, at: t0.addingTimeInterval(900))
+        #expect(file.mines?.cells == cells)
+        #expect(file.mines?.status == .playing)
+        #expect(file.parkedMines.isEmpty)
+    }
+
+    @Test("Switching records nothing")
+    func noLoss() {
+        var file = fileWithEasyUnderWay()
+        let before = file.stats
+        file.switchMines(to: .medium, at: t0)
+        #expect(file.stats == before)
+    }
+
+    @Test("A game that's put aside doesn't keep timing")
+    func paused() {
+        var file = fileWithEasyUnderWay()
+        file.switchMines(to: .hard, at: t0.addingTimeInterval(20))
+        #expect(file.parkedMines["easy"]?.elapsed(at: t0.addingTimeInterval(9_999)) == 20)
+    }
+
+    @Test("Untouched and finished boards aren't kept")
+    func nothingToKeep() {
+        var file = SaveFile()
+        file.mines = MinesGame(difficulty: .easy, seed: 1)
+        file.switchMines(to: .hard, at: t0)
+        #expect(file.parkedMines.isEmpty)
+    }
+
+    @Test("Parked games survive a relaunch")
+    func relaunch() throws {
+        var file = fileWithEasyUnderWay()
+        file.switchMines(to: .hard, at: t0.addingTimeInterval(20))
+        let loaded = try JSONDecoder().decode(SaveFile.self, from: JSONEncoder().encode(file))
+        #expect(loaded.parkedMines["easy"]?.status == .playing)
+    }
+}

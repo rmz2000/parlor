@@ -381,20 +381,27 @@ struct MinesView: View {
     }
 
     private func choose(_ difficulty: MinesDifficulty) {
+        // A board still being generated belongs to the difficulty it was started on.
+        guard !isGenerating else { return }
         Haptics.shared.tick()
         withAnimation(Motion.interface) {
             showingDaily = false
-            if difficulty != model.file.minesDifficulty || game.isFinished {
-                model.file.minesDifficulty = difficulty
+            if difficulty != model.file.minesDifficulty {
+                revealDelays = [:]
+                model.file.switchMines(to: difficulty)
+                model.save()
+            } else if game.isFinished {
                 newGame()
             }
             message = endMessage(for: game)
         }
+        runVisibleClock()
         best = comparison(for: game)
         withAnimation(Motion.handOff(reduceMotion: reduceMotion)) { showingSummary = game.isFinished }
     }
 
     private func chooseDaily() {
+        guard !isGenerating else { return }
         Haptics.shared.tick()
         withAnimation(Motion.interface) {
             showingDaily = true

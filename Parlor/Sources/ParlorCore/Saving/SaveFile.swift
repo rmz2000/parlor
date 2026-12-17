@@ -17,8 +17,10 @@ public struct SaveFile: Codable, Sendable {
     /// The difficulty last played, so Mines reopens on it.
     public var minesDifficulty: MinesDifficulty = .easy
 
-    /// A Mines game in progress, if any.
+    /// The Mines game on the current difficulty, if any.
     public var mines: MinesGame?
+    /// Games left half played on the other difficulties, by difficulty.
+    public private(set) var parkedMines: [String: MinesGame] = [:]
     /// Today's daily board, kept until it's finished or the day changes.
     public var dailyMines: MinesGame?
     /// The Blackjack run in progress, or the last one, finished.
@@ -32,6 +34,20 @@ public struct SaveFile: Codable, Sendable {
 
     public init() {}
 
+    /// Changes the Mines difficulty. A game in progress is put aside, paused,
+    /// and comes back when you return to its difficulty: switching is never
+    /// a loss.
+    public mutating func switchMines(to difficulty: MinesDifficulty, at now: Date = Date()) {
+        guard difficulty != minesDifficulty else { return }
+        if var current = mines, current.status == .playing, let old = current.difficulty {
+            current.pause(at: now)
+            parkedMines[old.rawValue] = current
+        }
+        minesDifficulty = difficulty
+        mines = parkedMines.removeValue(forKey: difficulty.rawValue)
+            ?? MinesGame(difficulty: difficulty, noGuess: true)
+    }
+
     /// Stops the clock on every timed game, for when the player leaves the app.
     public mutating func pauseClocks(at now: Date = Date()) {
         mines?.pause(at: now)
@@ -43,7 +59,7 @@ public struct SaveFile: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case version, stats, minesDifficulty
-        case mines, dailyMines, blackjack, poker, solitaire
+        case mines, parkedMines, dailyMines, blackjack, poker, solitaire
     }
 
     enum LoadError: Error, Equatable {
@@ -60,6 +76,7 @@ public struct SaveFile: Codable, Sendable {
         minesDifficulty = (try? container.decode(MinesDifficulty.self, forKey: .minesDifficulty)) ?? .easy
 
         mines = decodeSlot(MinesGame.self, .mines, from: container)
+        parkedMines = decodeSlot([String: MinesGame].self, .parkedMines, from: container) ?? [:]
         dailyMines = decodeSlot(MinesGame.self, .dailyMines, from: container)
         blackjack = decodeSlot(BlackjackGame.self, .blackjack, from: container)
         poker = decodeSlot(PokerTable.self, .poker, from: container)
@@ -72,6 +89,9 @@ public struct SaveFile: Codable, Sendable {
         try container.encode(stats, forKey: .stats)
         try container.encode(minesDifficulty, forKey: .minesDifficulty)
         try container.encodeIfPresent(mines, forKey: .mines)
+        if !parkedMines.isEmpty {
+            try container.encode(parkedMines, forKey: .parkedMines)
+        }
         try container.encodeIfPresent(dailyMines, forKey: .dailyMines)
         try container.encodeIfPresent(blackjack, forKey: .blackjack)
         try container.encodeIfPresent(poker, forKey: .poker)
