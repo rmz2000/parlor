@@ -31,6 +31,7 @@ struct ResultScreen<Accessory: View, Primary: View>: View {
                 Spacer()
                 primary
             }
+            .tapReach(.down)
             .padding(.top, Space.unit * 2)
         }
     }

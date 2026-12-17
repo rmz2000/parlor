@@ -182,7 +182,7 @@ struct MinesView: View {
             Spacer()
             if game.isFinished, showingDaily, let text = DailyShare.text(for: game) {
                 ShareLink(item: text) {
-                    Text("Share").font(Typeface.caption())
+                    Text("Share").font(Typeface.caption()).tapTarget()
                 }
                 .foregroundStyle(Ink.primary)
             }
@@ -211,6 +211,7 @@ struct MinesView: View {
                 }
             }
         }
+        .tapReach(.up)
     }
 
     private func modeButton(_ difficulty: MinesDifficulty) -> some View {
@@ -254,6 +255,7 @@ struct MinesView: View {
                     .buttonStyle(WordButtonStyle())
             }
         }
+        .tapReach(.down)
     }
 
     // MARK: The result
@@ -265,7 +267,7 @@ struct MinesView: View {
             if showingDaily {
                 if let text = DailyShare.text(for: game) {
                     ShareLink(item: text) {
-                        Text("Share").font(Typeface.title())
+                        Text("Share").font(Typeface.title()).tapTarget()
                     }
                     .foregroundStyle(Ink.primary)
                 }

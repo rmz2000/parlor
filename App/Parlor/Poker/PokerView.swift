@@ -290,6 +290,7 @@ struct PokerView: View {
                 if !(showingRaises && (typeSize.isAccessibilitySize || compact)) {
                     Button("Back", action: onBack)
                         .buttonStyle(WordButtonStyle(color: Ink.secondary))
+                        .tapReach(.down)
                 }
             } else {
                 if controlsPhase != .finished, table.nextHandBlinds != table.blinds || table.handNumber == 0 {
@@ -311,6 +312,7 @@ struct PokerView: View {
                             .buttonStyle(WordButtonStyle(font: Typeface.title()))
                     }
                 }
+                .tapReach(.down)
             }
         }
         // A steady height, so the table above doesn't shift as buttons

@@ -228,9 +228,9 @@ struct BlackjackView: View {
     @ViewBuilder private var controls: some View {
         VStack(alignment: .leading, spacing: Space.unit * 2) {
             if controlsPhase == .playerTurn {
-                actionRow
+                actionRow.tapReach(.up)
             } else {
-                betRow
+                betRow.tapReach(.up)
             }
             HStack {
                 Button("Back", action: onBack)
@@ -241,6 +241,7 @@ struct BlackjackView: View {
                         .buttonStyle(WordButtonStyle(font: Typeface.title()))
                 }
             }
+            .tapReach(.down)
         }
         .opacity(busy ? 0.4 : 1)
         .allowsHitTesting(!busy)

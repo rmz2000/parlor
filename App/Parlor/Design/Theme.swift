@@ -101,6 +101,64 @@ struct Hairline: View {
     }
 }
 
+/// Which way a word's touch area grows to reach a fingertip's size.
+nonisolated enum TapReach {
+    /// Evenly above and below.
+    case even
+    /// Mostly upward: for a row with more buttons just below it.
+    case up
+    /// Mostly downward: for a row with more buttons just above it.
+    case down
+}
+
+extension EnvironmentValues {
+    @Entry var tapReach = TapReach.even
+}
+
+/// A touch area of at least 44 × 44 points around a word. It changes only
+/// what responds to a tap, not how big the word is or where it sits.
+nonisolated struct TapArea: Shape {
+    var reach = TapReach.even
+
+    static let minimum: CGFloat = 44
+    /// The most an area grows toward a neighbouring row. Rows of buttons
+    /// are 16 points apart, so each takes half and they never overlap.
+    static let towardNeighbour: CGFloat = 8
+
+    func path(in rect: CGRect) -> Path {
+        let width = max(rect.width, Self.minimum)
+        let height = max(rect.height, Self.minimum)
+        let extra = height - rect.height
+        let short = min(extra / 2, Self.towardNeighbour)
+        let above: CGFloat = switch reach {
+        case .even: extra / 2
+        case .up: extra - short
+        case .down: short
+        }
+        return Path(CGRect(x: rect.midX - width / 2, y: rect.minY - above, width: width, height: height))
+    }
+}
+
+private struct TapTarget: ViewModifier {
+    @Environment(\.tapReach) private var reach
+
+    func body(content: Content) -> some View {
+        content.contentShape(TapArea(reach: reach))
+    }
+}
+
+extension View {
+    /// Gives a word a fingertip-sized touch area.
+    func tapTarget() -> some View {
+        modifier(TapTarget())
+    }
+
+    /// Sets which way the touch areas of the words inside grow.
+    func tapReach(_ reach: TapReach) -> some View {
+        environment(\.tapReach, reach)
+    }
+}
+
 /// Text buttons, the only kind of button in Parlor: a word that dips
 /// slightly when pressed.
 struct WordButtonStyle: ButtonStyle {
@@ -110,7 +168,7 @@ struct WordButtonStyle: ButtonStyle {
         configuration.label
             .font(font)
             .foregroundStyle(color)
-            .contentShape(Rectangle())
+            .tapTarget()
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .opacity(configuration.isPressed ? 0.6 : 1)
             .animation(Motion.press, value: configuration.isPressed)

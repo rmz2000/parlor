@@ -289,6 +289,7 @@ struct SolitaireView: View {
                 .buttonStyle(WordButtonStyle(color: drawThree ? Ink.primary : Ink.tertiary))
             Spacer()
         }
+        .tapReach(.up)
     }
 
     @ViewBuilder private var controls: some View {
@@ -334,6 +335,7 @@ struct SolitaireView: View {
                         .buttonStyle(WordButtonStyle(font: Typeface.title()))
                 }
             }
+            .tapReach(.down)
         }
         .opacity(dealing || finishing ? 0.4 : 1)
         .allowsHitTesting(!dealing && !finishing)
