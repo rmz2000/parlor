@@ -116,6 +116,7 @@ struct RunSummary: View {
                 .appear(shown, step: 2, reduceMotion: reduceMotion)
 
             VStack(spacing: 0) {
+                if !rows.isEmpty {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     Hairline()
                     HStack(alignment: .firstTextBaseline) {
@@ -132,6 +133,7 @@ struct RunSummary: View {
                     .appear(shown, step: 3 + index, reduceMotion: reduceMotion)
                 }
                 Hairline()
+                }
             }
             .padding(.top, Space.section)
         }

@@ -63,6 +63,9 @@ struct PinballView: View {
             if state.paused {
                 resumePrompt
             }
+            if let scene, state.phase != .over, !state.paused {
+                PinballCoach(state: state, cutout: scene.cutout.frame)
+            }
             VStack {
                 HStack(alignment: .top) {
                     Button(action: leave) {
@@ -85,6 +88,7 @@ struct PinballView: View {
                         .contentTransition(.numericText(value: Double(state.score)))
                         .animation(Motion.number, value: state.score)
                         .accessibilityLabel("Score \(state.score)")
+                        .opacity(state.awaitingStart ? 0 : 1)
                 }
                 .padding(.bottom, 28)
             }
@@ -148,9 +152,10 @@ struct PinballView: View {
     /// The title bar the other games keep at the top, then the result.
     private var result: some View {
         let stats = model.file.stats.pinball
-        var rows: [RunSummary.Row] = [
-            .init(label: "Island shots", value: "\(state.islandShots)"),
-        ]
+        var rows: [RunSummary.Row] = []
+        if state.islandShots > 0 {
+            rows.append(.init(label: "Island shots", value: "\(state.islandShots)"))
+        }
         if stats.games > 1 {
             rows.append(.init(label: "Games", value: "\(stats.games)"))
         }
@@ -163,7 +168,7 @@ struct PinballView: View {
                 summary: RunSummary(
                     caption: "Game over",
                     headline: ParlorFormat.chips(state.score),
-                    subline: best.words(first: "First game") { ParlorFormat.chips(Int($0)) },
+                    subline: subline(best: stats.bestScore),
                     sublineIsBright: best.isBright,
                     rows: rows
                 ),
@@ -176,6 +181,15 @@ struct PinballView: View {
         .padding(.bottom, Space.unit)
     }
 
+    /// What the score means. A zero is never called a best: it either
+    /// points at the record to beat, or says how points are won.
+    private func subline(best record: Int) -> String {
+        if state.score == 0 {
+            return record > 0 ? "Best \(ParlorFormat.chips(record))" : "Hit the island to score"
+        }
+        return best.words(first: "First game") { ParlorFormat.chips(Int($0)) }
+    }
+
     // MARK: Scene
 
     private func makeScene(_ proxy: GeometryProxy) {
@@ -184,8 +198,11 @@ struct PinballView: View {
         let size = CGSize(width: proxy.size.width,
                           height: proxy.size.height + insets.top + insets.bottom)
         let cutout = DeviceCutout.detect(topInset: insets.top, screenWidth: size.width)
+        let record = model.file.stats.pinball
         let made = PinballScene(size: size, state: state, cutout: cutout,
-                                resuming: model.file.pinball)
+                                resuming: model.file.pinball,
+                                firstGame: record.games == 0,
+                                neverScored: record.bestScore == 0)
         made.onGameOver = { finishGame() }
         scene = made
     }

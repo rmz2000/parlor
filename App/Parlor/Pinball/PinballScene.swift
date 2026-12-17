@@ -15,6 +15,17 @@ final class PinballState {
     var phase: Phase = .ready
     /// The table is frozen until the player taps to carry on.
     var paused = false
+    /// A first game, before its first touch: the controls are being
+    /// explained and no ball drops until the player tries them.
+    var awaitingStart = false
+    /// "Tap left or right to flip" is on screen.
+    var showsFlipHint = false
+    /// The player has never scored, so the island is pointed out.
+    var teachesIsland = false
+    /// Counts up on each saved ball, so the overlay can say so.
+    var savedBalls = 0
+    /// Counts up when the player scores for the first time ever.
+    var firstHits = 0
     /// Shots that hit the island from below, for the 1,000.
     var islandShots = 0
     /// Identifies this game for stats, so it's recorded once.
@@ -104,17 +115,30 @@ final class PinballScene: SKScene {
     private var saved: PinballGame?
     /// How the ball was moving when the table froze.
     private var frozenVelocity: CGVector?
+    /// Seconds of play left in which the first ball comes back if it drains.
+    /// Only a player's very first game has any.
+    private var ballSave: Double = 0
+    private var lastFrame: TimeInterval?
+    private var hintTime: Double = 0
+    private static let firstBallSave: Double = 8
 
-    init(size: CGSize, state: PinballState, cutout: DeviceCutout, resuming saved: PinballGame? = nil) {
+    init(size: CGSize, state: PinballState, cutout: DeviceCutout,
+         resuming saved: PinballGame? = nil, firstGame: Bool = false, neverScored: Bool = false) {
         self.state = state
         self.cutout = cutout
         self.saved = saved
+        state.teachesIsland = neverScored && (saved?.score ?? 0) == 0
         if let saved {
+            ballSave = saved.ballSave ?? 0
             state.score = saved.score
             state.ball = min(max(saved.ball, 1), state.balls)
             state.islandShots = saved.islandShots
             state.gameID = saved.gameID
             state.paused = true
+        } else if firstGame {
+            ballSave = Self.firstBallSave
+            state.awaitingStart = true
+            state.showsFlipHint = true
         }
         super.init(size: size)
         scaleMode = .resizeFill
@@ -133,6 +157,9 @@ final class PinballScene: SKScene {
             if let saved {
                 self.saved = nil
                 restore(saved)
+            } else if state.awaitingStart {
+                parkBall()
+                state.phase = .ready
             } else {
                 scheduleBall(after: Entrance.firstDelay)
             }
@@ -171,7 +198,7 @@ final class PinballScene: SKScene {
 
     /// Freezes the game where it is, for when the player leaves.
     func pause() {
-        guard state.phase != .over, !state.paused else { return }
+        guard state.phase != .over, !state.paused, !state.awaitingStart else { return }
         if state.phase == .playing {
             frozenVelocity = ball.physicsBody?.velocity
         }
@@ -205,7 +232,8 @@ final class PinballScene: SKScene {
         }
         guard motion != nil || state.ball > 1 || state.score > 0 else { return nil }
         return PinballGame(score: state.score, ball: state.ball, islandShots: state.islandShots,
-                           gameID: state.gameID, motion: motion)
+                           gameID: state.gameID, motion: motion,
+                           ballSave: ballSave > 0 ? ballSave : nil)
     }
 
     // MARK: Building the table
@@ -547,11 +575,23 @@ final class PinballScene: SKScene {
         state.islandShots = 0
         state.ball = 1
         state.gameID = UUID().uuidString
+        ballSave = 0
+        state.awaitingStart = false
+        state.showsFlipHint = false
         scheduleBall(after: Entrance.firstDelay)
     }
 
     override func update(_ currentTime: TimeInterval) {
+        let frame = min(currentTime - (lastFrame ?? currentTime), 1 / 30)
+        lastFrame = currentTime
         guard !state.paused else { return }
+        if state.phase == .playing {
+            ballSave = max(0, ballSave - frame)
+            if state.showsFlipHint {
+                hintTime += frame
+                if hintTime > 4 { state.showsFlipHint = false }
+            }
+        }
 
         // Flippers swing up while held and fall back when released.
         leftFlipper.physicsBody?.angularVelocity = leftHeld ? 17 : -12
@@ -609,9 +649,18 @@ final class PinballScene: SKScene {
     }
 
     private func ballLost() {
+        if state.ball == 1 && ballSave > 0 {
+            state.savedBalls += 1
+            Haptics.shared.light()
+            Sounds.shared.play(.drain)
+            scheduleBall(after: Entrance.nextDelay)
+            return
+        }
         Haptics.shared.loss()
         Sounds.shared.play(.drain)
+        state.showsFlipHint = false
         if state.ball < state.balls {
+            ballSave = 0
             state.ball += 1
             scheduleBall(after: Entrance.nextDelay)
         } else {
@@ -663,6 +712,11 @@ final class PinballScene: SKScene {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard state.phase != .over, !state.paused else { return }
+        if state.awaitingStart {
+            // The first touch tries a flipper and starts the game.
+            state.awaitingStart = false
+            scheduleBall(after: Entrance.firstDelay + 0.4)
+        }
         for touch in touches {
             if touch.location(in: self).x < size.width / 2 {
                 leftTouches.insert(touch)
@@ -727,9 +781,18 @@ extension PinballScene: @preconcurrency SKPhysicsContactDelegate {
             kick(from: islandCentre, speed: 680, downward: true)
             award(fromBelow ? 1_000 : 100, at: CGPoint(x: islandCentre.x, y: islandCentre.y - 40))
             if fromBelow { state.islandShots += 1 }
-            Haptics.shared.island()
             Sounds.shared.play(.island)
             pulseIsland()
+            if state.teachesIsland {
+                // The first points ever: a second ring and a fuller tap.
+                state.teachesIsland = false
+                state.firstHits += 1
+                Haptics.shared.win()
+                run(.sequence([.wait(forDuration: 0.14), .run { [weak self] in self?.pulseIsland() },
+                               .wait(forDuration: 0.14), .run { [weak self] in self?.pulseIsland() }]))
+            } else {
+                Haptics.shared.island()
+            }
         default:
             break
         }

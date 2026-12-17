@@ -9,6 +9,9 @@ public struct PinballGame: Codable, Sendable, Equatable {
     /// Where the ball was and how it was moving, in the table's points.
     /// Nil between balls, when the next one hasn't dropped yet.
     public var motion: Motion?
+    /// Seconds of ball save left on the first ball of a first game.
+    /// Missing in saves from before ball save existed.
+    public var ballSave: Double?
 
     public struct Motion: Codable, Sendable, Equatable {
         public var x, y, dx, dy: Double
@@ -18,7 +21,9 @@ public struct PinballGame: Codable, Sendable, Equatable {
         }
     }
 
-    public init(score: Int, ball: Int, islandShots: Int, gameID: String, motion: Motion?) {
+    public init(score: Int, ball: Int, islandShots: Int, gameID: String, motion: Motion?,
+                ballSave: Double? = nil) {
+        self.ballSave = ballSave
         self.score = score
         self.ball = ball
         self.islandShots = islandShots
