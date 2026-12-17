@@ -284,9 +284,9 @@ struct SolitaireView: View {
     private var modes: some View {
         HStack(spacing: Space.unit * 3) {
             Button("Draw 1") { choose(drawThree: false) }
-                .buttonStyle(WordButtonStyle(color: drawThree ? Ink.tertiary : Ink.primary))
+                .buttonStyle(WordButtonStyle(color: drawThree ? Ink.secondary : Ink.primary))
             Button("Draw 3") { choose(drawThree: true) }
-                .buttonStyle(WordButtonStyle(color: drawThree ? Ink.primary : Ink.tertiary))
+                .buttonStyle(WordButtonStyle(color: drawThree ? Ink.primary : Ink.secondary))
             Spacer()
         }
         .tapReach(.up)
@@ -294,7 +294,7 @@ struct SolitaireView: View {
 
     @ViewBuilder private var controls: some View {
         if let pending = pendingDeal {
-            ConfirmRow(message: "Starting a new game will discard this one.", confirm: "New game") {
+            ConfirmRow(message: message(for: pending), confirm: pending == .new ? "New game" : "Switch") {
                 pendingDeal = nil
                 if case .draw(let three) = pending { drawThree = three }
                 newDeal()
@@ -303,6 +303,13 @@ struct SolitaireView: View {
             }
         } else {
             playControls
+        }
+    }
+
+    private func message(for pending: PendingDeal) -> String {
+        switch pending {
+        case .new: "Starting a new game will discard this one."
+        case .draw(let three): "Switching to Draw \(three ? 3 : 1) will discard this game."
         }
     }
 

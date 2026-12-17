@@ -15,6 +15,7 @@ import SwiftUI
 struct BlackjackView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     let names: Namespace.ID
     let onBack: () -> Void
 
@@ -26,6 +27,8 @@ struct BlackjackView: View {
     @State private var resultsShown = false
     /// True while steps are playing back; actions wait.
     @State private var busy = false
+    /// Plays a round's steps back, so leaving can stop it.
+    @State private var playback: Task<Void, Never>?
     /// The chip count shown while a round plays out, before payouts land.
     @State private var chipsOverride: Int?
     @State private var flash = false
@@ -86,6 +89,22 @@ struct BlackjackView: View {
 
     private var table: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if typeSize.isAccessibilitySize {
+                // Large text doesn't fit on one screen: the cards scroll,
+                // and the controls stay where they are.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) { cardArea }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            } else {
+                cardArea
+            }
+            controls
+                .padding(.top, Space.unit * 2)
+        }
+    }
+
+    @ViewBuilder private var cardArea: some View {
             runLine
                 // Measured here, and in whole points. The player's row is framed
                 // to this width, so measuring the whole table would measure our
@@ -99,9 +118,6 @@ struct BlackjackView: View {
             player
             Spacer(minLength: Space.unit * 2)
             status
-            controls
-                .padding(.top, Space.unit * 2)
-        }
     }
 
     /// "Hand 7 · about 9 more" and how far up or down the run is, over a
@@ -227,13 +243,18 @@ struct BlackjackView: View {
 
     @ViewBuilder private var controls: some View {
         VStack(alignment: .leading, spacing: Space.unit * 2) {
-            if controlsPhase == .playerTurn {
-                actionRow.tapReach(.up)
-            } else {
-                betRow.tapReach(.up)
+            Group {
+                if controlsPhase == .playerTurn {
+                    actionRow.tapReach(.up)
+                } else {
+                    betRow.tapReach(.up)
+                }
             }
+            .opacity(busy ? 0.4 : 1)
+            .allowsHitTesting(!busy)
+            // Back is outside the dimmed part: it works while cards move.
             HStack {
-                Button("Back", action: onBack)
+                Button("Back", action: leave)
                     .buttonStyle(WordButtonStyle(color: Ink.secondary))
                 Spacer()
                 if controlsPhase != .playerTurn && !busy && game.ending == nil && game.canAfford(bet) {
@@ -243,8 +264,6 @@ struct BlackjackView: View {
             }
             .tapReach(.down)
         }
-        .opacity(busy ? 0.4 : 1)
-        .allowsHitTesting(!busy)
         .animation(Motion.interface, value: busy)
     }
 
@@ -252,43 +271,78 @@ struct BlackjackView: View {
     /// Split between them only when allowed.
     private var actionRow: some View {
         let actions = game.availableActions
-        return HStack {
-            Button("Hit") { run { try $0.hit() } }
-                .buttonStyle(WordButtonStyle(font: Typeface.title()))
-            Spacer()
-            if actions.contains(.double) {
-                Button("Double") { run { try $0.double() } }
-                    .buttonStyle(WordButtonStyle(color: Ink.secondary))
+        let hit = Button("Hit") { run { try $0.hit() } }
+            .buttonStyle(WordButtonStyle(font: Typeface.title()))
+        let stand = Button("Stand") { run { try $0.stand() } }
+            .buttonStyle(WordButtonStyle(font: Typeface.title()))
+        let double = Button("Double") { run { try $0.double() } }
+            .buttonStyle(WordButtonStyle(color: Ink.secondary))
+        let split = Button("Split") { run { try $0.split() } }
+            .buttonStyle(WordButtonStyle(color: Ink.secondary))
+        return ViewThatFits(in: .horizontal) {
+            HStack {
+                hit
+                Spacer()
+                if actions.contains(.double) { double }
+                if actions.contains(.split) { split.padding(.leading, Space.unit * 2) }
+                Spacer()
+                stand
             }
-            if actions.contains(.split) {
-                Button("Split") { run { try $0.split() } }
-                    .buttonStyle(WordButtonStyle(color: Ink.secondary))
-                    .padding(.leading, Space.unit * 2)
+            VStack(alignment: .leading, spacing: Space.unit * 2) {
+                HStack {
+                    hit
+                    Spacer()
+                    stand
+                }
+                if actions.contains(.double) { double }
+                if actions.contains(.split) { split }
             }
-            Spacer()
-            Button("Stand") { run { try $0.stand() } }
-                .buttonStyle(WordButtonStyle(font: Typeface.title()))
         }
     }
 
+    /// The amounts on one line, or on two or three when large text needs
+    /// it. A number is never broken across lines.
     private var betRow: some View {
-        HStack(spacing: Space.unit * 3) {
-            Text("Bet").font(Typeface.caption()).foregroundStyle(Ink.tertiary)
-            ForEach(Self.betOptions, id: \.self) { amount in
-                let affordable = game.canAfford(amount)
-                Button(ParlorFormat.chips(amount)) {
-                    Haptics.shared.tick()
-                    Sounds.shared.play(.chips)
-                    bet = amount
-                }
-                .buttonStyle(WordButtonStyle(
-                    color: amount == bet ? Ink.primary : Ink.tertiary,
-                    font: Typeface.number(17, medium: amount == bet)))
-                .disabled(!affordable)
-                .opacity(affordable ? 1 : 0.4)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.unit * 3) {
+                betLabel
+                ForEach(Self.betOptions, id: \.self) { betButton($0) }
+                Spacer(minLength: 0)
             }
-            Spacer()
+            betRows(perRow: 3)
+            betRows(perRow: 2)
         }
+    }
+
+    private func betRows(perRow: Int) -> some View {
+        let options = Self.betOptions
+        return VStack(alignment: .leading, spacing: Space.unit * 2) {
+            betLabel
+            Grid(alignment: .leading, horizontalSpacing: Space.unit * 3, verticalSpacing: Space.unit * 2) {
+                ForEach(Array(stride(from: 0, to: options.count, by: perRow)), id: \.self) { start in
+                    GridRow {
+                        ForEach(options[start..<min(start + perRow, options.count)], id: \.self) { betButton($0) }
+                    }
+                }
+            }
+        }
+    }
+
+    private var betLabel: some View {
+        Text("Bet").font(Typeface.caption()).foregroundStyle(Ink.tertiary)
+    }
+
+    private func betButton(_ amount: Int) -> some View {
+        let affordable = game.canAfford(amount)
+        return Button(ParlorFormat.chips(amount)) {
+            Haptics.shared.tick()
+            Sounds.shared.play(.chips)
+            bet = amount
+        }
+        .buttonStyle(WordButtonStyle(
+            color: !affordable ? Ink.tertiary : amount == bet ? Ink.primary : Ink.secondary,
+            font: Typeface.number(17, medium: amount == bet)))
+        .disabled(!affordable)
     }
 
     // MARK: The result
@@ -344,6 +398,20 @@ struct BlackjackView: View {
         fitBetToChips()
     }
 
+    /// A round is decided as soon as it's played; only its animation takes
+    /// time. Leaving during that stops the animation and does the
+    /// bookkeeping it would have ended with. Recording twice counts once.
+    private func leave() {
+        if busy {
+            playback?.cancel()
+            model.file.stats.recordBlackjack(game)
+            model.file.stats.recordBlackjackRun(game)
+            fitBetToChips()
+            model.save()
+        }
+        onBack()
+    }
+
     private func deal() {
         withAnimation(Motion.interface) {
             shown = []
@@ -393,8 +461,9 @@ struct BlackjackView: View {
     private func play(_ events: [BlackjackGame.Event]) {
         busy = true
         let step: Duration = reduceMotion ? .milliseconds(80) : .milliseconds(240)
-        Task {
+        playback = Task {
             for event in events {
+                if Task.isCancelled { return }
                 switch event {
                 case .dealt(let card, _, _):
                     withAnimation(Motion.card) { _ = shown.insert(card.id) }
@@ -417,6 +486,7 @@ struct BlackjackView: View {
                     break
                 }
             }
+            if Task.isCancelled { return }
             if game.phase == .settled {
                 finishRound()
             } else {
@@ -458,6 +528,7 @@ struct BlackjackView: View {
         model.save()
         isNewBest = bestBefore.map { game.chips > $0 } ?? false
         try? await Task.sleep(for: Motion.resultPause(reduceMotion: reduceMotion))
+        if Task.isCancelled { return }
         withAnimation(Motion.handOff(reduceMotion: reduceMotion)) {
             showingSummary = true
         }

@@ -104,6 +104,10 @@ struct LauncherView: View {
                     .font(Typeface.display())
                     .tracking(-0.9)
                     .foregroundStyle(game.isPlayable ? Ink.primary : Ink.tertiary)
+                    // On the way back from a game it starts in the title's
+                    // smaller frame: shrink to fit that rather than truncate.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
                     .matchedGeometryEffect(id: game.id, in: names, isSource: true)
                 Text(line.text)
                     .font(Typeface.number(13))
@@ -128,13 +132,13 @@ struct LauncherView: View {
                 Haptics.shared.tick()
                 Sounds.shared.play(.tap)
             }
-            .buttonStyle(WordButtonStyle(color: Ink.tertiary, font: Typeface.caption()))
+            .buttonStyle(WordButtonStyle(color: Ink.secondary, font: Typeface.caption()))
             Button(hapticsOn ? "Haptics on" : "Haptics off") {
                 hapticsOn.toggle()
                 Haptics.shared.tick()
                 Sounds.shared.play(.tap)
             }
-            .buttonStyle(WordButtonStyle(color: Ink.tertiary, font: Typeface.caption()))
+            .buttonStyle(WordButtonStyle(color: Ink.secondary, font: Typeface.caption()))
             Spacer()
         }
     }

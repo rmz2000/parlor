@@ -108,20 +108,35 @@ struct MinesView: View {
             .frame(maxWidth: .infinity)
             Spacer(minLength: Space.unit * 2)
             status
-            if confirmingNew {
-                ConfirmRow(message: "Starting a new game will discard this one.", confirm: "New game") {
-                    confirmingNew = false
-                    newGame()
-                } cancel: {
-                    withAnimation(Motion.interface) { confirmingNew = false }
+            // Always as tall as the taller of the controls and the
+            // confirmation that replaces them, so the board never moves
+            // under a finger when one gives way to the other.
+            ZStack(alignment: .bottomLeading) {
+                controls.hidden()
+                newGameConfirmation.hidden()
+                if confirmingNew {
+                    newGameConfirmation
+                } else {
+                    controls
                 }
-                .padding(.top, Space.unit * 3)
-            } else {
-                modes
-                    .padding(.top, Space.unit * 3)
-                actions
-                    .padding(.top, Space.unit * 2)
             }
+            .padding(.top, Space.unit * 2)
+        }
+    }
+
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: Space.unit * 2) {
+            modes
+            actions
+        }
+    }
+
+    private var newGameConfirmation: some View {
+        ConfirmRow(message: "Starting a new game will discard this one.", confirm: "New game") {
+            confirmingNew = false
+            newGame()
+        } cancel: {
+            withAnimation(Motion.interface) { confirmingNew = false }
         }
     }
 
@@ -163,20 +178,21 @@ struct MinesView: View {
                     .foregroundStyle(message == nil ? Ink.secondary : Ink.primary)
                     .contentTransition(.numericText())
                     .animation(Motion.number, value: game.minesLeft)
-                if isInspectingLoss {
+                // This line keeps its height when it has nothing to say.
+                ZStack(alignment: .topLeading) {
                     Text("Red is the mine you hit. The dots are the rest.")
-                        .font(Typeface.caption())
-                        .foregroundStyle(Ink.secondary)
-                } else if showingDaily, game.status == .ready, currentGame != nil {
-                    Text("Start on the circle")
-                        .font(Typeface.caption())
-                        .foregroundStyle(Ink.secondary)
-                } else if showsFlagHint {
-                    Text("Hold to flag")
-                        .font(Typeface.caption())
-                        .foregroundStyle(Ink.secondary)
-                        .transition(.opacity)
+                        .hidden()
+                    if isInspectingLoss {
+                        Text("Red is the mine you hit. The dots are the rest.")
+                    } else if showingDaily, game.status == .ready, currentGame != nil {
+                        Text("Start on the circle")
+                    } else if showsFlagHint {
+                        Text("Hold to flag")
+                            .transition(.opacity)
+                    }
                 }
+                .font(Typeface.caption())
+                .foregroundStyle(Ink.secondary)
             }
             .animation(Motion.interface, value: showsFlagHint)
             Spacer()
@@ -217,12 +233,12 @@ struct MinesView: View {
     private func modeButton(_ difficulty: MinesDifficulty) -> some View {
         let selected = !showingDaily && model.file.minesDifficulty == difficulty
         return Button(difficulty.rawValue.capitalized) { choose(difficulty) }
-            .buttonStyle(WordButtonStyle(color: selected ? Ink.primary : Ink.tertiary))
+            .buttonStyle(WordButtonStyle(color: selected ? Ink.primary : Ink.secondary))
     }
 
     private var dailyButton: some View {
         Button("Daily") { chooseDaily() }
-            .buttonStyle(WordButtonStyle(color: showingDaily ? Ink.primary : Ink.tertiary))
+            .buttonStyle(WordButtonStyle(color: showingDaily ? Ink.primary : Ink.secondary))
     }
 
     /// A lost board stays up until the player asks for the result, so they
@@ -237,6 +253,8 @@ struct MinesView: View {
             Button("Back", action: onBack)
                 .buttonStyle(WordButtonStyle(color: Ink.secondary))
             Spacer()
+            // Holds the row at the height of New, which isn't always there.
+            Text(" ").font(Typeface.title()).hidden()
             if isInspectingLoss {
                 Button("See result") {
                     Haptics.shared.light()
@@ -252,7 +270,7 @@ struct MinesView: View {
                         newGame()
                     }
                 }
-                    .buttonStyle(WordButtonStyle())
+                    .buttonStyle(WordButtonStyle(font: Typeface.title()))
             }
         }
         .tapReach(.down)

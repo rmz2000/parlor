@@ -18,6 +18,8 @@ struct PokerView: View {
 
     @State private var display: PokerDisplay?
     @State private var busy = false
+    /// Plays a hand's steps back, so leaving can stop it.
+    @State private var playback: Task<Void, Never>?
     @State private var raises = RaisePicker()
     /// An action that would put all your chips in, waiting for a second tap.
     @State private var confirming: PokerTable.Action?
@@ -52,14 +54,29 @@ struct PokerView: View {
                     .transition(.handOff)
             } else if let table, let display {
                 VStack(alignment: .leading, spacing: 0) {
-                    tournamentLine(display: display)
-                        .padding(.top, compact ? Space.unit : Space.unit * 2)
-                    opponents(table: table, display: display)
-                        .padding(.top, compact ? Space.unit : Space.section / 2)
-                    Spacer(minLength: compact ? 4 : Space.unit * 2)
-                    board(display: display)
-                    Spacer(minLength: compact ? 4 : Space.unit * 2)
-                    you(table: table, display: display)
+                    if typeSize.isAccessibilitySize {
+                        // Large text doesn't fit on one screen: the table
+                        // scrolls, starting at your cards, and the controls
+                        // stay where they are.
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 0) {
+                                tableArea(table: table, display: display)
+                                // At these sizes the bet sizes can be taller
+                                // than the room for controls, so they scroll too.
+                                if controlsPhase == .playerTurn, confirming == nil,
+                                   let options = table.options, raises.isOpen, options.canRaise {
+                                    raiseRow(table: table, options: options)
+                                        .opacity(busy ? 0.4 : 1)
+                                        .allowsHitTesting(!busy)
+                                        .padding(.top, Space.unit * 3)
+                                }
+                            }
+                        }
+                        .defaultScrollAnchor(.bottom)
+                        .scrollBounceBehavior(.basedOnSize)
+                    } else {
+                        tableArea(table: table, display: display)
+                    }
                     controls(table: table)
                         .padding(.top, compact ? Space.unit : Space.unit * 3)
                 }
@@ -75,6 +92,18 @@ struct PokerView: View {
     }
 
     // MARK: Zones
+
+    @ViewBuilder
+    private func tableArea(table: PokerTable, display: PokerDisplay) -> some View {
+        tournamentLine(display: display)
+            .padding(.top, compact ? Space.unit : Space.unit * 2)
+        opponents(table: table, display: display)
+            .padding(.top, compact ? Space.unit : Space.section / 2)
+        Spacer(minLength: compact ? 4 : Space.unit * 2)
+        board(display: display)
+        Spacer(minLength: compact ? 4 : Space.unit * 2)
+        you(table: table, display: display)
+    }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -260,34 +289,17 @@ struct PokerView: View {
                     withAnimation(Motion.interface) { confirming = nil }
                 }
             } else if controlsPhase == .playerTurn, let options = table.options {
-                if raises.isOpen && options.canRaise {
+                if raises.isOpen && options.canRaise && !typeSize.isAccessibilitySize {
                     raiseRow(table: table, options: options)
+                        .opacity(busy ? 0.4 : 1)
+                        .allowsHitTesting(!busy)
                 }
-                HStack {
-                    // Folding when checking is free only ever loses, so
-                    // it isn't offered then.
-                    if !options.canCheck {
-                        Button("Fold") { act(.fold) }
-                            .buttonStyle(WordButtonStyle(color: Ink.secondary, font: Typeface.title()))
-                        Spacer()
-                    }
-                    Button(options.canCheck ? "Check" : "Call \(ParlorFormat.chips(options.callAmount))") {
-                        act(options.canCheck ? .check : .call)
-                    }
-                    .buttonStyle(WordButtonStyle(font: Typeface.title()))
-                    Spacer()
-                    if options.canRaise {
-                        Button(options.canCheck ? "Bet" : "Raise") {
-                            tapRaise(options: options)
-                        }
-                        // Lights up once a size is picked and a tap will place it.
-                        .buttonStyle(WordButtonStyle(color: raises.selected != nil ? Ink.primary : Ink.secondary,
-                                                     font: Typeface.title()))
-                    }
-                }
+                actionRow(options: options)
+                .opacity(busy ? 0.4 : 1)
+                .allowsHitTesting(!busy)
                 // Back makes room for the raise amounts at large text sizes.
-                if !(raises.isOpen && (typeSize.isAccessibilitySize || compact)) {
-                    Button("Back", action: onBack)
+                if !(raises.isOpen && compact) {
+                    Button("Back", action: leave)
                         .buttonStyle(WordButtonStyle(color: Ink.secondary))
                         .tapReach(.down)
                 }
@@ -300,10 +312,11 @@ struct PokerView: View {
                         .font(Typeface.caption())
                         .foregroundStyle(Ink.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .opacity(busy ? 0.4 : 1)
                         .transition(.opacity)
                 }
                 HStack {
-                    Button("Back", action: onBack)
+                    Button("Back", action: leave)
                         .buttonStyle(WordButtonStyle(color: Ink.secondary))
                     Spacer()
                     if controlsPhase != .playerTurn && controlsPhase != .finished && !busy {
@@ -317,13 +330,48 @@ struct PokerView: View {
         // A steady height, so the table above doesn't shift as buttons
         // change. It grows only when large text needs more.
         .frame(minHeight: compact ? 84 : 150, alignment: .bottom)
-        .opacity(busy ? 0.4 : 1)
-        .allowsHitTesting(!busy)
         .animation(Motion.interface, value: busy)
     }
 
+    /// Fold, Check or Call, and Bet or Raise: on one line, or on two when
+    /// large text needs it.
+    private func actionRow(options: PokerTable.Options) -> some View {
+        let fold = Button("Fold") { act(.fold) }
+            .buttonStyle(WordButtonStyle(color: Ink.secondary, font: Typeface.title()))
+        let call = Button(options.canCheck ? "Check" : "Call \(ParlorFormat.chips(options.callAmount))") {
+            act(options.canCheck ? .check : .call)
+        }
+        .buttonStyle(WordButtonStyle(font: Typeface.title()))
+        // Lights up once a size is picked and a tap will place it.
+        let raise = Button(options.canCheck ? "Bet" : "Raise") { tapRaise(options: options) }
+            .buttonStyle(WordButtonStyle(color: raises.selected != nil ? Ink.primary : Ink.secondary,
+                                         font: Typeface.title()))
+        return ViewThatFits(in: .horizontal) {
+            HStack {
+                // Folding when checking is free only ever loses, so
+                // it isn't offered then.
+                if !options.canCheck {
+                    fold
+                    Spacer()
+                }
+                call
+                Spacer()
+                if options.canRaise { raise }
+            }
+            VStack(alignment: .leading, spacing: Space.unit * 2) {
+                call
+                HStack {
+                    if !options.canCheck { fold }
+                    Spacer()
+                    if options.canRaise { raise }
+                }
+            }
+        }
+    }
+
     /// Raise sizes as words with their amounts. Tap one to pick it; Bet or
-    /// Raise places it.
+    /// Raise places it. All on one line, or fewer per line when large text
+    /// needs it, so an amount is never cut off.
     private func raiseRow(table: PokerTable, options: PokerTable.Options) -> some View {
         let toCall = options.callAmount
         let potRaise = table.currentBet + table.pot + toCall
@@ -337,26 +385,44 @@ struct PokerView: View {
         sizes.removeAll { $0.amount == options.maximumRaiseTo }
         sizes.append(RaiseSize(label: "All in", amount: options.maximumRaiseTo))
 
-        return HStack(spacing: Space.unit * 3) {
-            ForEach(sizes) { size in
-                let selected = raises.selected == size.amount
-                Button {
-                    Haptics.shared.tick()
-                    Sounds.shared.play(.chips)
-                    withAnimation(Motion.interface) { raises.tapSize(size.amount) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(size.label).font(Typeface.caption())
-                            .foregroundStyle(selected ? Ink.primary : Ink.secondary)
-                        Text(ParlorFormat.chips(size.amount)).font(Typeface.number(17, medium: selected))
-                    }
-                }
-                .buttonStyle(WordButtonStyle(color: selected ? Ink.primary : Ink.secondary))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-            Spacer()
+        return ViewThatFits(in: .horizontal) {
+            raiseGrid(sizes, perRow: sizes.count, table: table, options: options)
+            raiseGrid(sizes, perRow: 2, table: table, options: options)
+            raiseGrid(sizes, perRow: 1, table: table, options: options)
         }
         .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    private func raiseGrid(_ sizes: [RaiseSize], perRow: Int,
+                           table: PokerTable, options: PokerTable.Options) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: Space.unit * 3, verticalSpacing: Space.unit * 2) {
+            ForEach(Array(stride(from: 0, to: sizes.count, by: perRow)), id: \.self) { start in
+                GridRow {
+                    ForEach(sizes[start..<min(start + perRow, sizes.count)]) { size in
+                        raiseButton(size, table: table, options: options)
+                    }
+                }
+            }
+        }
+    }
+
+    private func raiseButton(_ size: RaiseSize, table: PokerTable, options: PokerTable.Options) -> some View {
+        let selected = raises.selected == size.amount
+        // The other sizes are what you raise to. All in is what you put in.
+        let amount = size.amount == options.maximumRaiseTo ? table.player.stack : size.amount
+        return Button {
+            Haptics.shared.tick()
+            Sounds.shared.play(.chips)
+            withAnimation(Motion.interface) { raises.tapSize(size.amount) }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(size.label).font(Typeface.caption())
+                    .foregroundStyle(selected ? Ink.primary : Ink.secondary)
+                Text(ParlorFormat.chips(amount)).font(Typeface.number(17, medium: selected))
+            }
+        }
+        .buttonStyle(WordButtonStyle(color: selected ? Ink.primary : Ink.secondary))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: The result
@@ -424,6 +490,20 @@ struct PokerView: View {
         withAnimation(Motion.handOff(reduceMotion: reduceMotion)) { showingSummary = false }
     }
 
+    /// Back works at any moment. A hand's outcome is known as soon as you
+    /// act; only its animation takes time. Leaving during that stops the
+    /// animation and does the bookkeeping it would have ended with.
+    /// Recording twice counts once.
+    private func leave() {
+        if busy, let table {
+            playback?.cancel()
+            model.file.stats.recordPoker(table)
+            model.file.stats.recordPokerTournament(table)
+            model.save()
+        }
+        onBack()
+    }
+
     private func deal() {
         run { table in try table.startHand() }
     }
@@ -471,8 +551,9 @@ struct PokerView: View {
     private func play(_ events: [PokerTable.Event], finalTable: PokerTable) {
         busy = true
         let scale: Double = reduceMotion ? 0.35 : 1
-        Task {
+        playback = Task {
             for event in events {
+                if Task.isCancelled { return }
                 // Once you've folded, the rest of the hand plays faster.
                 let pace = scale * (display?.folded.contains(0) == true ? 0.4 : 1)
                 var pause = 0.0
@@ -501,6 +582,7 @@ struct PokerView: View {
                         display?.apply(.dealtBoard(street, []))
                     }
                     for card in cards {
+                        if Task.isCancelled { return }
                         withAnimation(Motion.card) { display?.board.append(card) }
                         Haptics.shared.light()
                         Sounds.shared.play(.card)
@@ -523,6 +605,7 @@ struct PokerView: View {
                 withAnimation(Motion.interface) { display?.apply(event) }
                 if pause > 0 { try? await Task.sleep(for: .seconds(pause * pace)) }
             }
+            if Task.isCancelled { return }
             await finish(finalTable)
         }
     }
@@ -569,6 +652,7 @@ struct PokerView: View {
             Haptics.shared.loss()
         }
         try? await Task.sleep(for: Motion.resultPause(reduceMotion: reduceMotion))
+        if Task.isCancelled { return }
         withAnimation(Motion.handOff(reduceMotion: reduceMotion)) {
             showingSummary = true
         }
